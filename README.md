@@ -96,6 +96,10 @@ powershell -ExecutionPolicy Bypass -File .\tools\Make-Release.ps1    # build + r
 
 How the mod works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
+## Contributing
+
+Bug reports with logs, fixes and improvements are all welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: it has a few hard rules (no game files or game code, nothing that touches anti-cheat or matchmaking, signed-off commits). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
 ## License
 
 [GPL-3.0](LICENSE). If you distribute a modified version, you must publish its source under the same license. Bundled libraries: [MinHook](third_party/minhook/LICENSE.txt) (BSD-2-Clause) and [Dear ImGui](third_party/imgui/LICENSE.txt) (MIT), see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
