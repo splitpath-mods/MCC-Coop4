@@ -1,0 +1,79 @@
+name: Bug report (with logs)
+description: Something went wrong in a game. Attach the log ZIP from Collect-Logs.cmd.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! After the game, close MCC, run **Collect-Logs.cmd**, and attach the ZIP it puts on your Desktop.
+        **Please ask every other player from that game to attach theirs too.** Most co-op bugs only make sense with all the logs side by side.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: From the release ZIP name, or the first line of summary.txt in the log ZIP.
+      placeholder: 0.7.0-beta.1
+    validations:
+      required: true
+  - type: dropdown
+    id: players
+    attributes:
+      label: Players in the game
+      options: ["2", "3", "4"]
+    validations:
+      required: true
+  - type: dropdown
+    id: slot
+    attributes:
+      label: Which player were you?
+      options: ["Host (player 1)", "Player 2", "Player 3", "Player 4", "Not sure"]
+    validations:
+      required: true
+  - type: input
+    id: mission
+    attributes:
+      label: Mission and difficulty
+      placeholder: "Truth and Reconciliation, Heroic"
+  - type: dropdown
+    id: category
+    attributes:
+      label: What kind of problem?
+      options:
+        - Crash (MCC closed or froze)
+        - Disconnect / session lost
+        - Players out of sync (see different things)
+        - Player 3/4 left behind or teleported wrongly
+        - Menu / input problem
+        - Could not join or start a game
+        - Installer problem
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: Roughly when (with time zone)
+      description: Lets the logs be lined up with your description.
+      placeholder: "around 21:40 UTC+1, ~20 minutes into the mission"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drag the CE-Coop4-logs-*.zip here (one per player). Over 25 MB? Run `Collect-CeCoop4Logs.ps1 -MaxFiles 2`, or link a file host.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: Status.cmd says `"ready": true` on my PC
+        - label: Every player used the same mod version and the same party size
+        - label: MCC was started without anti-cheat
