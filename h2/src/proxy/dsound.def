@@ -1,0 +1,20 @@
+; dsound.dll proxy exports. Ordinals must match System32\dsound.dll
+; (base 1), because MCC imports DSOUND by ordinal 8, 11 and 12:
+;   8  DirectSoundCaptureEnumerateW
+;   11 DirectSoundCreate8
+;   12 DirectSoundCaptureCreate8
+; Every name below also exists at the same ordinal in the real DLL.
+LIBRARY dsound
+EXPORTS
+    DirectSoundCreate=h2fwd_0 @1
+    DirectSoundEnumerateA=h2fwd_1 @2
+    DirectSoundEnumerateW=h2fwd_2 @3
+    DllCanUnloadNow=h2fwd_3 @4
+    DllGetClassObject=h2fwd_4 @5
+    DirectSoundCaptureCreate=h2fwd_5 @6
+    DirectSoundCaptureEnumerateA=h2fwd_6 @7
+    DirectSoundCaptureEnumerateW=h2fwd_7 @8
+    GetDeviceID=h2fwd_8 @9
+    DirectSoundFullDuplexCreate=h2fwd_9 @10
+    DirectSoundCreate8=h2fwd_10 @11
+    DirectSoundCaptureCreate8=h2fwd_11 @12
