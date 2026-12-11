@@ -16,8 +16,9 @@ bool H2M1Verify(uintptr_t base, size_t size);
 bool H2M1CallerAllows(uint32_t caller, int state, int campaign, int requested);
 bool H2M1ScopeAllows(bool scope, uintptr_t options, uintptr_t launch_frame,
                      uint32_t caller, unsigned type, unsigned coop);
-bool H2M1ReadMode(void); /* strict config, missing/invalid => observe */
+bool H2M1ReadMode(void); /* compatibility helper: true only for exact coop4 */
 bool H2M1Install(uintptr_t base, size_t size, bool coop4);
+void H2M1EngineUnloaded(void);
 void H2M1Poll(void);
 void H2M1Stop(void);
 void H2M1Revoke(void); /* late EAC: stop changes, restore owned code, retain in-flight resources */

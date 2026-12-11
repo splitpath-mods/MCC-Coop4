@@ -35,7 +35,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: CE-Coop4-release
+          name: MCC-Coop4-release
           path: |
             build/dist/*.zip
             build/dist/*.zip.sha256

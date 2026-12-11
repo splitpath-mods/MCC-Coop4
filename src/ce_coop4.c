@@ -85,7 +85,8 @@
 
 /* C4_VERSION / C4_FLAVOR / the C4_KIT11_DEV compile-time flavor gate and
    C4_PROTOCOL_VERSION live in ce_coop4_logic.h, shared with the overlay. */
-static const char k_mcc_sha[] = "d1d02adc98e93ec67c6970b7b77b85df927fb0e8a0660aa5dd89d5f885e8c193";
+#include "mcc_state.h"
+#include "../h2/src/common/mode.h"
 static const char k_ce_sha[] = "f8f41ce272b5fcf1d156aa8b433b68e673689a5630d584fa940b32999d7ac07a";
 
 enum {
@@ -2359,10 +2360,6 @@ static bool module_sha(HMODULE module, char out[65]) {
     if (!n || n >= 1024 || !H2HashFile(path, out)) { strcpy(out, "unreadable"); return false; }
     return true;
 }
-static bool module_hash_is(HMODULE module, const char *sha) {
-    char actual[65];
-    return module_sha(module, actual) && strcmp(actual, sha) == 0;
-}
 
 /* ---------------- beta diagnostics: system header, crash record ----------------
    Module names only (never paths): an address is reported as halo1+off, mcc+off,
@@ -2449,9 +2446,9 @@ static void c4_system_info(void) {
     DWORD n = GetModuleFileNameW(NULL, path, 1024);
     if (n && n < 1024) { CharLowerBuffW(path, n); steam = wcsstr(path, L"\\steamapps\\") != NULL; }
     SYSTEMTIME t; GetSystemTime(&t);
-    c4_event("{\"event\":\"system_info\",\"build\":\"" C4_VERSION "\",\"flavor\":\"%s\",\"mod_sha256\":\"%s\",\"mcc_sha256\":\"%s\",\"mcc_supported\":%s,"
+    c4_event("{\"event\":\"system_info\",\"build\":\"" C4_VERSION "\",\"flavor\":\"%s\",\"mod_sha256\":\"%s\",\"mcc_sha256\":\"%s\",\"mcc_supported\":%s,\"mcc_state\":\"%s\",\"package_version\":\"" MCC_PACKAGE_VERSION "\","
              "\"windows\":\"%lu.%lu.%lu\",\"cpus\":%lu,\"ram_mb\":%llu,\"steam_install\":%s,\"no_eac_arg\":%s,\"utc\":\"%04u-%02u-%02uT%02u:%02u:%02uZ\"}",
-             C4_FLAVOR, self, exe, strcmp(exe, k_mcc_sha) == 0 ? "true" : "false",
+             C4_FLAVOR, self, exe, mcc_ce_allowed(exe) ? "true" : "false", mcc_exe_state(exe),
              v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, si.dwNumberOfProcessors, (unsigned long long)(ms.ullTotalPhys >> 20),
              steam ? "true" : "false", H2HasNoEacArgument(GetCommandLineW()) ? "true" : "false",
              t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
@@ -2469,10 +2466,46 @@ static int c4_read_party_size(void) {
     return ok ? c4_parse_party_size(text, got) : 4;
 }
 
+/* Either independent worker may initialize the shared diagnostic sink. */
+static INIT_ONCE g_start_log_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK c4_start_log(PINIT_ONCE once, PVOID param, PVOID *context) {
+    (void)once; (void)param; (void)context;
+    c4_open_log();
+    c4_event("{\"event\":\"coop4_start\",\"version\":\"" C4_VERSION "\",\"flavor\":\"%s\",\"pid\":%lu,\"package_version\":\"" MCC_PACKAGE_VERSION "\",\"log_format\":2}", C4_FLAVOR, GetCurrentProcessId());
+    return TRUE;
+}
+static void c4_ensure_log(void) { InitOnceExecuteOnce(&g_start_log_once,c4_start_log,NULL,NULL); }
+
+/* No dependency on CE startup or engine discovery. H2 owns its engine gates. */
+static DWORD WINAPI c4_h2_loader(void *module) {
+    wchar_t path[32768];
+    c4_ensure_log();
+    DWORD n=GetModuleFileNameW((HMODULE)module,path,32768);
+    wchar_t *end=n && n<32768?wcsrchr(path,L'\\'):NULL;
+    if(!end || (size_t)(end-path)+14>=32768) {
+        c4_event("{\"event\":\"h2_loader\",\"decision\":\"skipped\",\"reason\":\"sibling_path_unavailable\"}");return 0;
+    }
+    wcscpy(end+1,L"h2_coop4.dll");
+    DWORD attrs=GetFileAttributesW(path);
+    const char *reason=H2LoaderDecision(attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY),
+        H2ReadMode(),H2HasNoEacArgument(GetCommandLineW()),eac_present());
+    if(strcmp(reason,"load")) {
+        c4_event("{\"event\":\"h2_loader\",\"decision\":\"skipped\",\"reason\":\"%s\"}",reason);return 0;
+    }
+    /* Recheck EAC immediately before loading the optional code. */
+    if(eac_present()) {
+        c4_event("{\"event\":\"h2_loader\",\"decision\":\"skipped\",\"reason\":\"eac_present\"}");return 0;
+    }
+    HMODULE loaded=LoadLibraryExW(path,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    DWORD error=loaded?0:GetLastError();
+    c4_event("{\"event\":\"h2_loader\",\"decision\":\"%s\",\"reason\":\"%s\",\"win32_error\":%lu}",
+        loaded?"loaded":"skipped",loaded?"enabled":"load_failed",error);
+    return 0;
+}
+
 static DWORD WINAPI c4_worker(void *unused) {
     (void)unused;
-    c4_open_log();
-    c4_event("{\"event\":\"coop4_start\",\"version\":\"" C4_VERSION "\",\"flavor\":\"%s\",\"pid\":%lu,\"log_format\":2}", C4_FLAVOR, GetCurrentProcessId());
+    c4_ensure_log();
     {
         HMODULE self = NULL;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(void *)c4_worker, &self);
@@ -2481,7 +2514,8 @@ static DWORD WINAPI c4_worker(void *unused) {
     }
     AddVectoredExceptionHandler(1, c4_on_exception);
     c4_system_info();
-    if (!module_hash_is(NULL, k_mcc_sha)) { c4_event("{\"event\":\"refused\",\"reason\":\"unsupported_mcc_executable\",\"hint\":\"run Install-CeCoop4.ps1 -Action Status; an MCC update or a Steam file check replaces the patched executable\"}"); c4_log_flush_now(); return 0; }
+    char exe_sha[65];
+    if (!module_sha(NULL, exe_sha) || !mcc_ce_allowed(exe_sha)) { c4_event("{\"event\":\"refused\",\"reason\":\"unsupported_mcc_executable\",\"hint\":\"run Install-MccCoop4.ps1 -Action Status; an MCC update or a Steam file check replaces the patched executable\"}"); c4_log_flush_now(); return 0; }
     if (!H2HasNoEacArgument(GetCommandLineW())) { c4_event("{\"event\":\"refused\",\"reason\":\"anti_cheat_enabled_launch\"}"); return 0; }
     HMODULE ce = NULL;
     while (!ce) {
@@ -2569,6 +2603,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(instance);
         HANDLE thread = CreateThread(NULL, 0, c4_worker, NULL, 0, NULL);
         if (thread) CloseHandle(thread);
+        HANDLE h2_thread = CreateThread(NULL, 0, c4_h2_loader, instance, 0, NULL);
+        if (h2_thread) CloseHandle(h2_thread);
     } else if (reason == DLL_PROCESS_DETACH) {
         InterlockedExchange(&g_shutdown, 1);
         /* a log without this line ended in a crash or a forced kill */

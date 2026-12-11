@@ -1,5 +1,5 @@
 ﻿/* H2 Co-op 4 worker, loader notifications and supported-image gate. GPL-3.0.
-   M1 native policy hooks/transaction live in h2/m1.c. Default observe installs
+   M1 native policy hooks/transaction live in h2/m1.c. Opt-in observe installs
    passthrough diagnostics; mode=coop4 enables the guarded N1/N2/N3/N4 policy.
    No MCC disk patch or overlay is implemented here. Substantial work runs on
    the worker; Ldr callbacks only queue records under the loader lock. */
@@ -16,6 +16,8 @@
 #include "h2/m1.h"
 #include "h2/observation.h"
 #include "common/launch_policy.h"
+#include "common/mode.h"
+#include "../../../src/mcc_state.h"
 #include "h2/runtime_state.h"
 
 #define H2_LOG_DIR L"MccCoopResearch\\H2\\Logs"
@@ -188,7 +190,7 @@ static void h2_system_info(void) {
     ms.dwLength = sizeof ms;
     GlobalMemoryStatusEx(&ms);
     char self[65], exe[65], proxy[65], halo2[65] = "";
-    HMODULE proxy_module=GetModuleHandleW(L"dsound.dll");
+    HMODULE proxy_module=GetModuleHandleW(L"wtsapi32.dll");
     if(proxy_module) h2_module_sha(proxy_module,proxy);else strcpy(proxy,"unavailable");
     if (g_modules[0].base) h2_module_sha((HMODULE)g_modules[0].base, self);
     else strcpy(self, "unreadable");
@@ -311,10 +313,12 @@ static VOID NTAPI h2_dll_notify(ULONG reason, const H2_LDR_DLL_NOTIFICATION_DATA
 /* ---------------- halo2 state machine ---------------- */
 static uintptr_t g_halo2_base;
 static size_t g_halo2_size;
-static bool g_halo2_verified;
+static bool g_halo2_verified, g_halo2_terminal;
 
 static void h2_handle_unload(uintptr_t base) {
     if (g_halo2_base != base) return;
+    H2M1EngineUnloaded();
+    g_halo2_terminal=true;
     bool was_verified = g_halo2_verified;
     size_t size = g_halo2_size;
     g_halo2_base = 0;
@@ -326,8 +330,9 @@ static void h2_handle_unload(uintptr_t base) {
 }
 
 static void h2_handle_load(uintptr_t base, size_t size) {
+    if(g_halo2_terminal) return; /* unexpected unload requires process restart */
     if (g_halo2_base == base) return;
-    if (g_halo2_base) h2_handle_unload(g_halo2_base);
+    if (g_halo2_base) {h2_handle_unload(g_halo2_base);return;}
     if (h2_eac_present()) {
         h2_refuse_eac();
         return;
@@ -349,11 +354,9 @@ static void h2_handle_load(uintptr_t base, size_t size) {
     g_halo2_size = size;
     g_halo2_verified = hashed && strcmp(sha, H2_HALO2_SHA256) == 0;
     h2_set_module(1, base);
-    bool coop4 = H2M1ReadMode();
-    if(!h2_log_ready() || !H2RuntimeAllowed(coop4)) {
-        h2_log_event("{\"event\":\"refused\",\"reason\":\"runtime_state_or_log_unavailable\"}");
-        FreeLibrary(acquire);return;
-    }
+    H2Mode mode=H2ReadMode();
+    if(mode==H2_MODE_OFF) {FreeLibrary(acquire);return;}
+    bool coop4 = mode==H2_MODE_COOP4;
     h2_log_event("{\"event\":\"halo2_loaded\",\"base\":\"0x%llx\",\"size\":%llu,\"sha256\":\"%s\","
                  "\"verified\":%s,\"mode\":\"%s\"}",
                  (unsigned long long)base, (unsigned long long)size, sha,
@@ -363,6 +366,10 @@ static void h2_handle_load(uintptr_t base, size_t size) {
                      "\"actual\":\"%s\"}",
                      H2_HALO2_SHA256, sha);
     } else {
+        if(!h2_log_ready() || !H2RuntimeAllowed(coop4)) {
+            h2_log_event("{\"event\":\"refused\",\"reason\":\"runtime_state_or_log_unavailable\"}");
+            FreeLibrary(acquire);return;
+        }
         h2_log_event("{\"event\":\"engine_mode\",\"mode\":\"%s\"}", coop4 ? "coop4" : "observe");
         H2M1Install(base, size, coop4);
     }
@@ -410,6 +417,7 @@ static void h2_unregister_notification(void) {
 /* ---------------- worker ---------------- */
 static DWORD WINAPI h2_worker(void *unused) {
     (void)unused;
+    if(H2ReadMode()==H2_MODE_OFF) return 0;
     if(!h2_launch_allowed()) {
         OutputDebugStringW(L"H2 Co-op 4: refused anti-cheat launch\n");return 0;
     }
@@ -417,7 +425,7 @@ static DWORD WINAPI h2_worker(void *unused) {
     if(!h2_log_ready()) {
         OutputDebugStringW(L"H2 Co-op 4: refused; asynchronous log unavailable\n");return 0;
     }
-    h2_log_event("{\"event\":\"h2coop4_start\",\"version\":\"" H2_COOP4_VERSION "\",\"pid\":%lu,\"log_format\":%d}",
+    h2_log_event("{\"event\":\"h2coop4_start\",\"version\":\"" H2_COOP4_VERSION "\",\"package_version\":\"" MCC_PACKAGE_VERSION "\",\"pid\":%lu,\"log_format\":%d}",
                  GetCurrentProcessId(), H2_LOG_FORMAT);
     {
         HMODULE self = NULL;
@@ -452,12 +460,12 @@ static DWORD WINAPI h2_worker(void *unused) {
         if (g_wake) WaitForSingleObject(g_wake, H2_POLL_MS);
         else Sleep(H2_POLL_MS);
         h2_drain_notifications();
-        H2M1Poll();
         /* Polling fallback: LdrRegisterDllNotification is undocumented, and
            this also covers a module that was loaded before the worker ran. */
         HMODULE now = GetModuleHandleW(L"halo2.dll");
-        if (now && (uintptr_t)now != g_halo2_base) h2_handle_load((uintptr_t)now, h2_image_size((uintptr_t)now));
+        if (!g_halo2_terminal && now && (uintptr_t)now != g_halo2_base) h2_handle_load((uintptr_t)now, h2_image_size((uintptr_t)now));
         else if (!now && g_halo2_base) h2_handle_unload(g_halo2_base);
+        H2M1Poll();
         if (h2_eac_present()) {
             h2_refuse_eac();
             h2_unregister_notification();

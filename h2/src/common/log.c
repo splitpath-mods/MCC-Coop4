@@ -167,7 +167,8 @@ static void h2_log_prune(const wchar_t *dir, const wchar_t *prefix) {
 
 static bool h2_ensure_directory_tree(wchar_t *path) {
     /* Create every component; an existing directory is fine. */
-    for (wchar_t *p = path + 2; *p; p++) {
+    size_t start=wcslen(path)>=3 && path[1]==L':' && path[2]==L'\\'?3:2;
+    for (wchar_t *p = path + start; *p; p++) {
         if (*p != L'\\') continue;
         *p = 0;
         if (!CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {

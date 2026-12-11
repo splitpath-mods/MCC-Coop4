@@ -1,5 +1,6 @@
 ﻿/* M1 native policy experiment, supported stock build only. GPL-3.0. */
 #include "h2/m1.h"
+#include "common/mode.h"
 #include "h2/observation.h"
 #include "common/log.h"
 #include "common/probe_data.h"
@@ -68,24 +69,7 @@ bool H2M1ScopeAllows(bool scope,uintptr_t options,uintptr_t frame,
     return scope && frame>=0x70 && options==frame-0x70 &&
            caller==h2_m1_manifest[CALLER].rva && type==1 && coop==1;
 }
-bool H2M1ReadMode(void) {
-    wchar_t path[1200];
-    DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",path,1000);
-    if (!n || n>=1000) return false;
-    wcscat(path,L"\\MccCoopResearch\\H2\\h2coop4.cfg");
-    HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
-    if (f==INVALID_HANDLE_VALUE) return false;
-    char b[128]; DWORD got=0;
-    bool ok=ReadFile(f,b,sizeof b-1,&got,NULL)!=0;
-    LARGE_INTEGER len;
-    ok=ok && GetFileSizeEx(f,&len) && len.QuadPart==got;
-    CloseHandle(f);
-    if (!ok) return false;
-    b[got]=0;
-    /* Fail closed on extra lines/options, duplicate keys, BOMs and NULs. */
-    while (got && (b[got-1]=='\r'||b[got-1]=='\n'||b[got-1]==' '||b[got-1]=='\t')) b[--got]=0;
-    return got==10 && memcmp(b,"mode=coop4",10)==0;
-}
+bool H2M1ReadMode(void) { return H2ReadMode()==H2_MODE_COOP4; }
 
 extern const unsigned char h2_m1_stub_begin[],h2_m1_stub_end[];
 extern const unsigned char h2_m1_stub_helper[],h2_m1_stub_stock[],h2_m1_stub_accept[],h2_m1_stub_reject[];
@@ -107,7 +91,7 @@ bool H2M1Jump(uint8_t *out,uintptr_t from,uintptr_t to,size_t span) {
 static uintptr_t g_base;
 static size_t g_size;
 static DWORD g_scope=TLS_OUT_OF_INDEXES;
-static bool g_installed,g_no_eac;
+static bool g_installed,g_no_eac,g_engine_unloaded;
 static volatile LONG g_coop4;
 static void *g_near;
 static PRUNTIME_FUNCTION g_unwind;
@@ -458,6 +442,7 @@ static bool commit(void) {
     return ok && restored;
 }
 bool H2M1Install(uintptr_t base,size_t size,bool coop4) {
+    if (g_engine_unloaded) return false; /* restart required after unexpected unload */
     if (g_installed) return true;
     g_rollback_safe=true;
     if(!h2_log_ready()) {OutputDebugStringW(L"H2 Co-op 4: install refused without async log\n");return false;}
@@ -529,6 +514,25 @@ failed:
 refused:
     h2_log_event("{\"event\":\"refused\",\"reason\":\"m1_%s\"}",reason); return false;
 }
+/* Called after an actual unmap: never restore bytes or free retained hook
+   resources through stale engine addresses. Re-entry requires a restart. */
+void H2M1EngineUnloaded(void) {
+    InterlockedExchange(&g_coop4,0);
+    H2ObsActivate(false);
+    g_installed=false;
+    g_engine_unloaded=true;
+    g_base=0;g_size=0;
+    g_pin=NULL;
+    h2_log_event("{\"event\":\"refused\",\"reason\":\"engine_unloaded_restart_required\",\"resources_retained\":true}");
+}
+#ifdef H2_M1_TEST
+bool H2M1TestUnload(void) {
+    g_installed=true;g_base=1;g_size=4096;
+    H2M1EngineUnloaded();
+    H2M1Poll();H2M1Revoke();
+    return !g_installed && !g_base && !g_size && !H2M1Install(1,4096,false);
+}
+#endif
 void H2M1Poll(void) { if(g_installed) H2ObsPoll(); }
 void H2M1Stop(void) {
     H2ObsTotals();

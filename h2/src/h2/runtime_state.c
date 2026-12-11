@@ -7,11 +7,8 @@
 #include "h2/runtime_state.h"
 #include "common/log.h"
 #include "common/probe_data.h"
-static const char *const exe_hashes[]={
-"be70d6dcd1a884f10ceb342a7a2dcb35ee0fa43181b66a1d19c3d830e9834691",
-"d1d02adc98e93ec67c6970b7b77b85df927fb0e8a0660aa5dd89d5f885e8c193",
-"0c3e543d04c41704ae8da83d0b27e99418932d6d9382fd7d669cddac8dca3334",
-"0ce4209cdc832ebf29e14d17597729b3e40b63fd6cb32d512a1419b63c232ff4"};
+#include "../../../src/mcc_state.h"
+#define exe_hashes mcc_exe_hashes
 static const char *const xml_hashes[]={
 "b3735e3af7c6c1117d1e6d1411ade6c77b34485b9ad393135b4b3f622d2a4aca",
 "fed6097fe3f9725d28755df67053277d8c4bada8419a6413dfb1fc2fb8da9ebb",
@@ -23,7 +20,8 @@ const char *H2RuntimeState(const char *exe,const char *xml) {
     return "unsupported_or_mixed";
 }
 bool H2RuntimeModeAllowed(const char *state,bool coop4) {
-    return !coop4 || !strcmp(state,"H2") || !strcmp(state,"CE+H2");
+    return !strcmp(state,"H2") || !strcmp(state,"CE+H2") ||
+        (!coop4 && (!strcmp(state,"stock") || !strcmp(state,"CE")));
 }
 static const size_t owned_rvas[]={0x4b27c2,0x4bae17,0x513821,0x4b27ed,0x4bae41,0x513844};
 static bool runtime_bytes_match(uintptr_t image,const char *state) {

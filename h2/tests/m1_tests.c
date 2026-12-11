@@ -1,6 +1,6 @@
 #include "h2/m1.h"
 #include "h2/observation.h"
-#include "../third_party/minhook/src/hde/hde64.h"
+#include "../../third_party/minhook/src/hde/hde64.h"
 #include "common/log.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,7 +108,7 @@ static void config_tests(void) {
     }
     CHECK(DeleteFileW(path)); CHECK(RemoveDirectoryW(h2));CHECK(RemoveDirectoryW(research));CHECK(RemoveDirectoryW(root));
     CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",old?prior:NULL));
-    puts("PASS M1 strict mode file: missing/invalid/duplicate defaults observe, exact coop4 opts in");
+    puts("PASS M1 strict mode file: missing/invalid/duplicate defaults off, exact coop4 opts in");
 }
 /* New threads created after the first snapshot and inside a deliberately
    split E9 write must never reach their application entry until thaw. */
@@ -124,6 +124,7 @@ static void race_write(void) {
     race_threads[1]=CreateThread(NULL,0,race_entry,NULL,0,NULL);CHECK(race_threads[1]);
     Sleep(30);CHECK(InterlockedCompareExchange(&race_entered,0,0)==0);
 }
+extern bool H2M1TestUnload(void);
 int main(int argc,char **argv) {
     filters(); config_tests(); stub_tests();
     unsigned char out[32]; memset(out,0x55,sizeof out);
@@ -190,5 +191,6 @@ int main(int argc,char **argv) {
         }
         FreeLibrary(image);
     }
+    CHECK(H2M1TestUnload()); puts("PASS unload clears install state and rejects re-entry without engine access");
     return 0;
 }

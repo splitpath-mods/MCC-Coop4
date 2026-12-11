@@ -1,81 +1,11 @@
-/* Loads the built dsound.dll proxy into this (non-MCC) process and checks:
-     - all 12 dsound exports exist, resolve by the expected ordinal, and return
-       the same result as the real System32\dsound.dll for invalid arguments;
-     - the proxy loads h2_coop4.dll from its own folder;
-     - optionally, a halo2.dll is loaded (a stand-in, or the real image with
-       DONT_RESOLVE_DLL_REFERENCES) and unloaded so the mod can log
-       halo2_loaded / halo2_unloaded;
-     - optionally, a module named EasyAntiCheat_x64.dll is loaded first, so the
-       mod refuses that launch.
-   The process command line must contain "-no-eac"; Build.ps1 adds it.
-   Prints "process ID: N" so the caller can find the JSONL log. */
+/* Exercises the optional H2 runtime through WTS in a non-MCC host. Fake
+   engine and EAC modules are fixtures; optional real images are data mappings
+   with DONT_RESOLVE_DLL_REFERENCES. Never launches MCC. */
 #include <windows.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
-
-typedef struct {
-    unsigned long Data1;
-    unsigned short Data2;
-    unsigned short Data3;
-    unsigned char Data4[8];
-} H2_GUID;
-
-typedef HRESULT(WINAPI *PFN_CREATE)(const H2_GUID *, void **, void *);
-typedef HRESULT(WINAPI *PFN_ENUM)(void *, void *);
-typedef HRESULT(WINAPI *PFN_FULLDUPLEX)(const H2_GUID *, const H2_GUID *, const void *, const void *, HWND, DWORD,
-                                        void **, void **, void **, void *);
-typedef HRESULT(WINAPI *PFN_CANUNLOAD)(void);
-typedef HRESULT(WINAPI *PFN_GETCLASSOBJECT)(const H2_GUID *, const H2_GUID *, void **);
-typedef HRESULT(WINAPI *PFN_GETDEVICEID)(const H2_GUID *, H2_GUID *);
-
-/* Export order is ordinal order (1..12) in System32\dsound.dll. */
-static const char *const k_names[12] = {
-    "DirectSoundCreate",
-    "DirectSoundEnumerateA",
-    "DirectSoundEnumerateW",
-    "DllCanUnloadNow",
-    "DllGetClassObject",
-    "DirectSoundCaptureCreate",
-    "DirectSoundCaptureEnumerateA",
-    "DirectSoundCaptureEnumerateW",
-    "GetDeviceID",
-    "DirectSoundFullDuplexCreate",
-    "DirectSoundCreate8",
-    "DirectSoundCaptureCreate8",
-};
-
-static HRESULT invoke(void *fn, int index) {
-    switch (index) {
-    case 0:  /* DirectSoundCreate */
-    case 5:  /* DirectSoundCaptureCreate */
-    case 10: /* DirectSoundCreate8 */
-    case 11: /* DirectSoundCaptureCreate8 */
-        return ((PFN_CREATE)fn)(NULL, NULL, NULL);
-    case 1: /* DirectSoundEnumerateA */
-    case 2: /* DirectSoundEnumerateW */
-    case 6: /* DirectSoundCaptureEnumerateA */
-    case 7: /* DirectSoundCaptureEnumerateW */
-        return ((PFN_ENUM)fn)(NULL, NULL);
-    case 3: /* DllCanUnloadNow */
-        return ((PFN_CANUNLOAD)fn)();
-    case 4: { /* DllGetClassObject: unknown CLSID -> the same error from both */
-        H2_GUID zero;
-        void *out = NULL;
-        memset(&zero, 0, sizeof zero);
-        return ((PFN_GETCLASSOBJECT)fn)(&zero, &zero, &out);
-    }
-    case 8: { /* GetDeviceID */
-        H2_GUID device;
-        memset(&device, 0, sizeof device);
-        return ((PFN_GETDEVICEID)fn)(NULL, &device);
-    }
-    case 9: /* DirectSoundFullDuplexCreate */
-        return ((PFN_FULLDUPLEX)fn)(NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL);
-    }
-    return E_FAIL;
-}
 
 static bool same_folder(const wchar_t *a, const wchar_t *b) {
     wchar_t da[MAX_PATH], db[MAX_PATH];
@@ -92,7 +22,7 @@ static bool same_folder(const wchar_t *a, const wchar_t *b) {
 int wmain(int argc, wchar_t **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc < 2) {
-        printf("usage: load-test <dsound.dll> [--eac <dll>] [--halo2 <dll>] [--halo2-image <dll>] -no-eac\n");
+        printf("usage: load-test <wtsapi32.dll> [--eac <dll>] [--halo2 <dll>] [--halo2-image <dll>] -no-eac\n");
         return 2;
     }
     const wchar_t *proxy_path = argv[1];
@@ -127,7 +57,7 @@ int wmain(int argc, wchar_t **argv) {
 
     Sleep(300); /* proxy worker -> LoadLibrary(h2_coop4.dll) */
     HMODULE mod = GetModuleHandleW(L"h2_coop4.dll");
-    if(eac_path || !wcsstr(GetCommandLineW(),L"-no-eac")) {
+    if(eac_path || !wcsstr(GetCommandLineW(),L"-no-eac") || wcsstr(GetCommandLineW(),L"--off")) {
         if(mod) {printf("FAIL EAC-on loaded mod\n");return 1;}
         printf("PASS EAC-on mod absent; process ID: %lu\n",GetCurrentProcessId());return 0;
     }
@@ -148,47 +78,8 @@ int wmain(int argc, wchar_t **argv) {
         return 1;
     }
 
-    wchar_t system_dir[MAX_PATH];
-    UINT sn = GetSystemDirectoryW(system_dir, MAX_PATH);
-    if (!sn || sn >= MAX_PATH - 12) {
-        printf("FAIL system directory\n");
-        return 1;
-    }
-    wchar_t system_dsound[MAX_PATH];
-    if (swprintf(system_dsound, MAX_PATH, L"%ls\\dsound.dll", system_dir) < 0) {
-        printf("FAIL system dsound path\n");
-        return 1;
-    }
-    HMODULE real = LoadLibraryW(system_dsound);
-    if (!real) {
-        printf("FAIL load System32 dsound %lu\n", GetLastError());
-        return 1;
-    }
-
-    int forwarded = 0;
-    for (int i = 0; i < 12; i++) {
-        FARPROC p = GetProcAddress(proxy, k_names[i]);
-        FARPROC s = GetProcAddress(real, k_names[i]);
-        if (!p || !s) {
-            printf("FAIL export %s (proxy %p system %p)\n", k_names[i], (void *)p, (void *)s);
-            return 1;
-        }
-        FARPROC by_ordinal = GetProcAddress(proxy, MAKEINTRESOURCEA(i + 1));
-        FARPROC system_by_ordinal = GetProcAddress(real, MAKEINTRESOURCEA(i + 1));
-        if (by_ordinal != p || system_by_ordinal != s) {
-            printf("FAIL ordinal %d does not match %s\n", i + 1, k_names[i]);
-            return 1;
-        }
-        HRESULT hp = invoke((void *)p, i);
-        HRESULT hs = invoke((void *)s, i);
-        if (hp != hs) {
-            printf("FAIL forward %s: proxy 0x%08lx system 0x%08lx\n", k_names[i], (unsigned long)hp,
-                   (unsigned long)hs);
-            return 1;
-        }
-        forwarded++;
-    }
-    printf("PASS %d dsound exports forward (names, ordinals 1-12, behavior)\n", forwarded);
+    if(!GetProcAddress(proxy,"WTSQuerySessionInformationW")) return 1;
+    puts("PASS WTS proxy identity and optional sibling runtime");
 
     HMODULE halo2 = NULL;
     if (halo2_path) {
