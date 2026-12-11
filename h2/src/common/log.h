@@ -3,7 +3,7 @@
    Public License v3.0 (see LICENSE).
 
    Adapted from the engine-independent logging code of CE Co-op 4
-   (public-beta/CE-Coop4, GPL-3.0, same owner): same line format, queue,
+   (src/ce_coop4.c in this repo, GPL-3.0): same line format, queue,
    file cap, retention and scrubbing rules; the namespace is H2 and the log
    directory/prefix are parameters. No game-engine code is involved. */
 #ifndef H2_COOP4_LOG_H

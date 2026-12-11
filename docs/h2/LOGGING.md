@@ -1,7 +1,8 @@
-# H2 Co-op 4 logging
+# Halo 2 logging (experimental)
 
-M1 observation build, Steam MCC 1.3528.0.0. These are diagnostics for a future
-live baseline; offline success does not establish four-player co-op.
+Halo 2 logs are written by `h2_coop4.dll`, the experimental runtime in MCC Co-op 4. They exist to answer one question: what does the Halo 2 engine actually do when 3 or 4 players are in a campaign session? Offline success does not establish four-player co-op.
+
+`h2_coop4.dll` is only loaded when Halo 2 is installed and the mode is `observe` or `coop4`. In `off` mode (or with a missing/malformed mode file) there is no Halo 2 log at all. The loader decisions are logged by the CE proxy `wtsapi32.dll` in the CE log (`%LOCALAPPDATA%\MccCoopResearch\CE\Logs`).
 
 ## Location, format and limits
 
@@ -61,8 +62,10 @@ sentinel. Worker counters omit caller_rva. `obs_total`: `id`, `hits`.
 | M1-BIND | 69E2A0 | player datum index / requested unit / old unit | void, after original |
 | M1-OOSLATCH | 863CF0 | determinism-failure byte / 0 / 0 | void original, result unavailable (0 placeholder) |
 
-No detour changes arguments, results, acknowledgements, serialization, spawn
-state or OOS flags. Every original is invoked exactly once.
+No observation detour changes arguments, results, acknowledgements,
+serialization, spawn state or OOS flags. Every original is invoked exactly once.
+In `coop4` mode the five guarded policy sites (N0-N4) are additionally active;
+in `observe` they are pass-through diagnostics.
 
 ## Observation detail events
 
@@ -97,7 +100,7 @@ Each tick player entry is `[slot, unit_index, alive, position]`. At most 16 slot
 are scanned; a nonzero/non-ffff datum salt and safe player-pool-relative data
 address are required. Full handles additionally validate the salt. `unit_index`
 is player+0x2C; it is never confused with local-user at +0x28. `alive` and
-`position` are currently **null**. The supplied manifest does not establish a
+`position` are currently **null**. The observation manifest does not establish a
 complete safe object-data resolver or exact alive/position layout. Calling the
 engine resolver would introduce unchecked internal reads, so this build does
 not call it. `H2ObsObjectOwner` provides the checked object+0x140 field reader
@@ -109,12 +112,13 @@ or all-peers-ready. Game time and RNG are direct readers, not hooked getters.
 
 | event | fields and meaning |
 |---|---|
-| h2coop4_start | `version`, `pid`, `log_format` |
-| system_info | `build`, `log_format`, `mod_sha256`, `mcc_sha256`, `mcc_supported`, `halo2_present`, `halo2_sha256`, `windows`, `cpus`, `ram_mb`, `steam_install`, `no_eac_arg`, `utc`; MCC hash support is diagnostic, engine hash is enforced |
+| h2coop4_start | `version`, `package_version`, `pid`, `log_format` |
+| system_info | `build`, `log_format`, `proxy_sha256`, `mod_sha256`, `mcc_sha256`, `mcc_supported`, `halo2_present`, `halo2_sha256`, `windows`, `cpus`, `ram_mb`, `steam_install`, `no_eac_arg`, `utc`; MCC hash support is diagnostic, engine hash is enforced |
 | loader_notify | `available`, optionally `status`, `fallback`, `poll_fallback_ms` |
-| halo2_loaded | `base`, `size`, `sha256`, `verified` |
-| halo2_unloaded | `base`, `size`, `was_verified`; supported installed image is pinned |
+| halo2_loaded | `base`, `size`, `sha256`, `verified`, `mode` |
+| halo2_unloaded | `base`, `size`, `was_verified`; supported installed image is pinned, and an unexpected unload requires an MCC restart |
 | engine_mode | `mode` (observe/coop4), read once on acquisition |
+| runtime_state | `state` (stock/CE/H2/CE+H2/unsupported_or_mixed), `exe_sha256`, `xml_sha256`, `loaded_bytes_match`, `coop4`, `allowed` |
 | refused | `reason`; hash refusals also `required`, `actual`; launch refusal may include `hint`; installation refuses on unsupported bytes, preparation, quiescence or transaction failure |
 | hook_installed / patch_applied | `id`, `rva`, `bytes` (owned write span); emitted only after complete transaction succeeds |
 | m1_ready | `mode`, `behavior_writes` (legacy 5 policy sites in coop4, 0 in observe; observation writes excluded), `pinned` |
@@ -132,6 +136,15 @@ or all-peers-ready. Game time and RNG are direct readers, not hooked getters.
 | log_cap_reached | `note` (file cap reached; later records omitted) |
 
 The shared logger provides a profile-path scrubber for text callers; observation
-records accept no player text or filesystem path strings. Raw pointers,
-engine identities and exception registers remain diagnostic data. Inspect logs
-before sharing them. No network traffic or player text is captured by these hooks.
+records accept no player text or filesystem path strings. Raw pointers, engine
+identities and exception registers remain diagnostic data. Inspect logs before
+sharing them. No network traffic or player text is captured by these hooks.
+
+## Collecting and privacy
+
+`Collect-Logs.cmd` (which runs `Collect-MccCoop4Logs.ps1`) packs the newest Halo 2
+logs together with any CE logs and writes `summary.txt` with the package
+version, installer status, mode, MCC file states and a short digest of each log.
+Before packing it replaces this PC's Windows user name and computer name with
+`<redacted>`. The log itself never records names, accounts, IP addresses, PC
+names or paths.

@@ -1,5 +1,5 @@
 name: Bug report (with logs)
-description: Something went wrong in a game. Attach the log ZIP from Collect-Logs.cmd.
+description: Something went wrong in a game or in the installer. Attach the MCC-Coop4-logs ZIP from Collect-Logs.cmd.
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown
@@ -7,12 +7,24 @@ body:
       value: |
         Thanks for testing! After the game, close MCC, run **Collect-Logs.cmd**, and attach the ZIP it puts on your Desktop.
         **Please ask every other player from that game to attach theirs too.** Most co-op bugs only make sense with all the logs side by side.
+        Testing Halo 2 in a planned session? Use the **Halo 2 live test report** form instead; it asks for the run details.
   - type: input
     id: version
     attributes:
-      label: Mod version
+      label: Package version
       description: From the release ZIP name, or the first line of summary.txt in the log ZIP.
-      placeholder: 0.7.0-beta.1
+      placeholder: 0.8.0-beta.1
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game?
+      options:
+        - "Halo: CE (beta)"
+        - "Halo 2 (experimental)"
+        - "Both / CE + H2 installed"
+        - "Installer or not game-specific"
     validations:
       required: true
   - type: dropdown
@@ -30,6 +42,18 @@ body:
     validations:
       required: true
   - type: input
+    id: h2_mode
+    attributes:
+      label: Halo 2 mode (if applicable)
+      description: Run Status.cmd, or read the mode line. Put "not using Halo 2" for CE-only reports.
+      placeholder: "observe / coop4 / not using Halo 2"
+  - type: input
+    id: pc_label
+    attributes:
+      label: Halo 2 PC label (if applicable)
+      description: The label from the Halo 2 test protocol.
+      placeholder: "A (host) / B / C / D"
+  - type: input
     id: mission
     attributes:
       label: Mission and difficulty
@@ -42,10 +66,11 @@ body:
         - Crash (MCC closed or froze)
         - Disconnect / session lost
         - Players out of sync (see different things)
-        - Player 3/4 left behind or teleported wrongly
+        - Player 3/4 left behind, missing or not controllable
         - Menu / input problem
         - Could not join or start a game
-        - Installer problem
+        - Installer / uninstall / Status problem
+        - Switching between Halo CE and Halo 2
         - Other
     validations:
       required: true
@@ -56,6 +81,12 @@ body:
       description: What you did, what you expected, what you saw instead.
     validations:
       required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Status.cmd output
+      description: Paste the JSON below the human-readable lines. Required for installer, coexistence and ready=false reports.
+      render: json
   - type: input
     id: when
     attributes:
@@ -66,7 +97,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Drag the CE-Coop4-logs-*.zip here (one per player). Over 25 MB? Run `Collect-CeCoop4Logs.ps1 -MaxFiles 2`, or link a file host.
+      description: Drag the MCC-Coop4-logs-*.zip here (one per player, CE and Halo 2 logs are in the same ZIP). Over 25 MB? Run `Collect-MccCoop4Logs.ps1 -MaxFiles 2`, or link a file host.
     validations:
       required: true
   - type: checkboxes
@@ -74,6 +105,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: Status.cmd says `"ready": true` on my PC
-        - label: Every player used the same mod version and the same party size
+        - label: Status.cmd says `ready=true` on my PC
+        - label: Every player used the same release, the same party size and (for Halo 2) the same mode
         - label: MCC was started without anti-cheat
+        - label: For Halo 2, every PC has `h2_coop4.dll` installed and the same mode

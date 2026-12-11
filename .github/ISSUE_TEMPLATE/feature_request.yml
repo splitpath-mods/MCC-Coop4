@@ -2,6 +2,21 @@ name: Feature request
 description: Suggest an improvement. For questions or open-ended ideas, use Discussions instead.
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Halo 2 engine behaviour changes are research-gated: observe first, no forced spawn or teleport, and no matchmaking or anti-cheat work. A feature that needs the Halo 2 runtime to behave differently must explain how it will be tested.
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which part would this affect?
+      options:
+        - "Halo: CE (beta)"
+        - "Halo 2 (experimental)"
+        - "Both / shared code or packaging"
+        - "Installer, docs or tooling"
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

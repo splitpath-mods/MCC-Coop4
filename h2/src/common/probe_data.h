@@ -2,7 +2,7 @@
    checks, and the "-no-eac" launch check.
    Copyright (C) 2026 H2 Co-op 4 contributors. Licensed under GPL-3.0.
 
-   Reused from CE Co-op 4 (public-beta/CE-Coop4/src/probe_data.*, same owner,
+   Reused from CE Co-op 4 (src/probe_data.* in this repo, same owner,
    GPL-3.0). The CE engine-state decoder was removed: it describes halo1.dll
    records and does not apply to Halo 2. */
 #ifndef H2_COOP4_PROBE_DATA_H

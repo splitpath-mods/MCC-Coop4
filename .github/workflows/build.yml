@@ -29,6 +29,10 @@ jobs:
         shell: powershell
         run: .\tools\Make-Release.ps1
 
+      - name: Installer tests (offline, fake MCC folders)
+        shell: powershell
+        run: .\tests\installer\Test-MccInstaller.ps1
+
       - name: Show hashes
         shell: pwsh
         run: Get-Content build\release\SHA256SUMS.txt, build\release\build-info.json
