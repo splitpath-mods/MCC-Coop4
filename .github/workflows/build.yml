@@ -29,13 +29,17 @@ jobs:
         shell: powershell
         run: .\tools\Make-Release.ps1
 
+      - name: Installer tests (offline, fake MCC folders)
+        shell: powershell
+        run: .\tests\installer\Test-MccInstaller.ps1
+
       - name: Show hashes
         shell: pwsh
         run: Get-Content build\release\SHA256SUMS.txt, build\release\build-info.json
 
       - uses: actions/upload-artifact@v7
         with:
-          name: CE-Coop4-release
+          name: MCC-Coop4-release
           path: |
             build/dist/*.zip
             build/dist/*.zip.sha256

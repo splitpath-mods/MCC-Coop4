@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question or idea
-    url: https://github.com/splitpath-mods/CE-Coop4/discussions
+    url: https://github.com/splitpath-mods/MCC-Coop4/discussions
     about: Setup help, questions and open-ended ideas go in Discussions.
+  - name: Halo 2 live test protocol
+    url: https://github.com/splitpath-mods/MCC-Coop4/blob/main/docs/h2/TESTING.md
+    about: Read this before a planned Halo 2 test session, then use the Halo 2 live test report form.
   - name: Security problem
-    url: https://github.com/splitpath-mods/CE-Coop4/security/advisories/new
+    url: https://github.com/splitpath-mods/MCC-Coop4/security/advisories/new
     about: Report vulnerabilities privately, not as a public issue.

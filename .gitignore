@@ -2,4 +2,4 @@ build/
 *.user
 __pycache__/
 *.jsonl
-CE-Coop4-logs-*.zip
+MCC-Coop4-logs-*.zip

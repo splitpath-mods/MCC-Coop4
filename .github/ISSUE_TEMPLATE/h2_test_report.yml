@@ -1,0 +1,109 @@
+name: Halo 2 live test report
+description: Structured report for a planned Halo 2 test session (experimental). Attach one MCC-Coop4-logs ZIP per PC.
+title: "[H2 test] "
+labels: ["h2-live-test", "game: h2", "maturity: experimental", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Halo 2 is **experimental**. Use the protocol in [docs/h2/TESTING.md](https://github.com/splitpath-mods/MCC-Coop4/blob/main/docs/h2/TESTING.md), keep the PC labels (A = host, B, C, D), and collect logs on every PC after every run.
+        A failed run with complete logs is a good result. Do not try workarounds mid-run.
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      description: From the release ZIP name, or the first line of summary.txt.
+      placeholder: 0.8.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: zip_sha256
+    attributes:
+      label: Release ZIP SHA-256
+      description: From the release page or the .sha256 file next to the ZIP. All PCs must use this exact file.
+      placeholder: "64 hex characters"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Halo 2 mode on every PC
+      options: ["observe", "coop4"]
+    validations:
+      required: true
+  - type: input
+    id: mission
+    attributes:
+      label: Mission, difficulty and graphics
+      description: The protocol uses Cairo Station, fresh start, Normal, classic graphics.
+      placeholder: "Cairo Station, Normal, classic, fresh start"
+    validations:
+      required: true
+  - type: dropdown
+    id: players
+    attributes:
+      label: Players in the lobby
+      options: ["2", "3", "4"]
+    validations:
+      required: true
+  - type: input
+    id: pcs
+    attributes:
+      label: PCs present
+      description: Which labels took part, and which one is yours.
+      placeholder: "A (host), B, C, D; I was C"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Lobby result, time to controllable, characters seen on each PC, movement checks, exact on-screen messages and local times.
+      placeholder: |
+        Lobby held: 3 players
+        Time to controllable: 90 s
+        Characters seen: A 3, B 3, C 2
+        Movement: A and B moved each other; C's player 3 stood idle
+        Message: "out of sync" at ~21:12 local
+    validations:
+      required: true
+  - type: dropdown
+    id: spawned
+    attributes:
+      label: Did players 3 and 4 spawn and become controllable?
+      options:
+        - "Yes, all expected players"
+        - "Partially (some missing, invisible or idle)"
+        - "No"
+        - "Not applicable (2-player observe run)"
+    validations:
+      required: true
+  - type: dropdown
+    id: fault
+    attributes:
+      label: Worst fault seen
+      options:
+        - "None"
+        - "Stutter / delayed movement"
+        - "Out of sync message"
+        - "Freeze"
+        - "Crash"
+        - "Disconnect"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log ZIPs
+      description: Attach one MCC-Coop4-logs-*.zip per PC, renamed by PC and run (A-run2a-coop4-3p.zip, ...). The ZIP may include in-game names; send the files privately to the developer if you do not want them public.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Run checks
+      options:
+        - label: Every PC used the same release ZIP (same SHA-256) and the same Halo 2 mode
+        - label: MCC was started without anti-cheat on every PC
+        - label: Mission was a fresh start, classic graphics, Normal, no skulls or Iron
+        - label: Logs were collected on every PC after the run, including PCs that crashed

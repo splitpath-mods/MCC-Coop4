@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define C4_VERSION "0.7.0-beta.1"
+#define C4_VERSION "0.7.1-beta.1"
 #define C4_PROTOCOL_VERSION 1
 /* Offline-tested transport experiment. Default builds retain the Kit10 wire. */
 #ifndef C4_K11_TRANSPORT

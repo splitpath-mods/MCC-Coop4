@@ -1,4 +1,7 @@
-# Log format (beta, `log_format` 2)
+# Halo CE log format (beta, `log_format` 2)
+
+This page describes the Halo CE runtime's log. Halo 2 writes its own log; see
+[Halo 2 logging](h2/LOGGING.md). `Collect-Logs.cmd` collects both.
 
 One file per MCC start: `%LOCALAPPDATA%\MccCoopResearch\CE\Logs\coop4-<UTC start>-<pid>.jsonl`.
 Every line is one JSON object with an `event` field. A background thread writes the lines, so the game thread never waits on the disk. Each line also gets:
@@ -44,4 +47,4 @@ It lines up the `canary` events by map and tick, and reports the first one that 
 
 ## Privacy
 
-The mod never writes gamertags, Steam/Xbox ids, IP addresses, PC or Windows user names, or folder paths. In `mp_log` text, which comes from the engine, IPv4 addresses become `x.x.x.x`, digit runs of 15 or more become `#`, and the folder name after `Users\` becomes `*`. `Collect-CeCoop4Logs.ps1` also replaces this PC's user name and computer name, wherever they appear, before zipping.
+The mod never writes gamertags, Steam/Xbox ids, IP addresses, PC or Windows user names, or folder paths. In `mp_log` text, which comes from the engine, IPv4 addresses become `x.x.x.x`, digit runs of 15 or more become `#`, and the folder name after `Users\` becomes `*`. `Collect-MccCoop4Logs.ps1` also replaces this PC's user name and computer name, wherever they appear, before zipping.

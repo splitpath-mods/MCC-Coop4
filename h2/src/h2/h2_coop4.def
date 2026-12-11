@@ -1,0 +1,7 @@
+; h2_coop4.dll exports exactly one symbol in the scaffold. A non-empty EXPORTS
+; section also stops the MinGW linker from auto-exporting MinHook and CRT
+; symbols. When a shared loader needs more ABI, add it here (note 14 suggests
+; a single H2Coop4_Init entry point).
+LIBRARY h2_coop4
+EXPORTS
+    H2Coop4_Version
