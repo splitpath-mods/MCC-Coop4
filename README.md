@@ -2,7 +2,9 @@
 
 **Four-player online campaign co-op for Halo: Combat Evolved and classic Halo 2 in Halo: The Master Chief Collection (Steam, PC).** One ZIP, one installer.
 
-Stock MCC allows two players in a campaign. This package raises that to four, over the internet, using MCC's own lobby and network session. Each player plays on their own PC, full screen. Halo: CE is a **beta**. Halo 2 is **experimental**.
+Stock MCC allows two players in a campaign. This package raises that to four, over the internet, using MCC's own lobby and network session. Each player plays on their own PC, full screen.
+
+**Quick start:** everyone in the group downloads the **same** ZIP, closes MCC, runs `Install.cmd` (Halo CE) and the same `Set-Players-N.cmd`, then launches MCC *without anti-cheat*. Anyone can host: the host makes an online campaign lobby and invites the others. There is no separate host or client build.
 
 > **Halo 2 is experimental.** It has never been tested in a real game. It is off unless you install it with `Install-Both.cmd`, and it starts in **observe** mode, which only writes logs. Everything about Halo 2 here may crash, desync, or fail to give players 3 and 4 a controllable character. Logs are the deliverable.
 
@@ -29,8 +31,8 @@ Tested so far by the author's group on 4 PCs, Halo CE campaign:
 | Death and respawn for players 3 and 4 | works |
 | Moving on to the next mission (e.g. *Halo* → *Truth and Reconciliation*) | works |
 | Save & quit, then resume | works |
-| Host's pause/menu screen stops the host's character from moving | **bug**, a fix is in 0.7.0, untested in a real game |
-| One player leaving (or crashing) ends the game for everyone | **bug**, a fix is in 0.7.0, untested in a real game |
+| Host's pause/menu screen stops the host's character from moving | **bug**, fix included since 0.7.0, not yet confirmed in a real game |
+| One player leaving (or crashing) ends the game for everyone | **bug**, fix included since 0.7.0, not yet confirmed in a real game |
 | Checkpoint/teleport triggers by player 3 or 4 leave the others behind | **known bug**, not fixed yet |
 | Player-count UI and script triggers fired only by players 3/4 | not tested yet: reports welcome |
 | Long sessions (whole campaign in one sitting) | not tested yet: reports welcome |
@@ -54,7 +56,7 @@ Tested so far by the author's group on 4 PCs, Halo CE campaign:
 
 ## Install
 
-1. Download the latest `MCC-Coop4-<version>.zip` from [Releases](../../releases) and extract it anywhere.
+1. Download the latest `MCC-Coop4-<version>.zip` from [Releases](../../releases) and extract it anywhere. (The first combined release, 0.8.0-beta.1, will be published after a play test; until then, [build it from source](#building-from-source) or take the ZIP from a passing [build run](../../actions/workflows/build.yml).)
 2. Close MCC completely.
 3. Double-click **`Install.cmd`** for Halo CE only, or **`Install-Both.cmd`** for CE plus experimental Halo 2.
    - They find MCC through Steam. If they can't, run in PowerShell:
