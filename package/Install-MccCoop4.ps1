@@ -52,8 +52,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$packageVersion = '0.8.0-beta.1'
-$ceVersion = '0.7.1-beta.1'
+$packageVersion = '0.8.2-beta.1'
+$ceVersion = '0.7.3-beta.1'
 $h2Version = '0.1.0-dev'
 
 # ---------------------------------------------------------------------------
@@ -133,6 +133,8 @@ $halo1Bytes = @(
 # and Uninstall. Includes the 0.7.0-beta.1 public build, the 0.6.2-kit11 build
 # and the old private builds from the previous installer.
 $knownCeProxyHashes = @(
+    '95350832daf8441d1c0ac70e482feb7fde05b9863fdf02606ef36db20c24a23b',
+    'd53b6876c13c401b1dbe55f69caded58ba1f49d1629185d7450470c77225caa0',
     '46ccf412142b138f162fa47f442bc8f70128d88085bc5a0fa3786c8c533bb2a3',
     '688cc8e1b2414982baee2906f9f57757f1684540abab97d84b050dd1efe17672',
     '614f404a9ae13f3e011cd6d6f08ecd20224938003e8ccc2df664fc503e376cfd',
@@ -151,6 +153,8 @@ $knownCeProxyHashes = @(
     'e68e50b4a496e22bdba719e0fd55906a71fa42c43519e506ec3cc376b95befba'
 )
 $knownCeProxyVersions = @{
+    'd53b6876c13c401b1dbe55f69caded58ba1f49d1629185d7450470c77225caa0' = '0.7.1-beta.1'
+    '95350832daf8441d1c0ac70e482feb7fde05b9863fdf02606ef36db20c24a23b' = '0.7.2-beta.1'
     '46ccf412142b138f162fa47f442bc8f70128d88085bc5a0fa3786c8c533bb2a3' = '0.7.0-beta.1'
     '4e940ede61b50b9cd0496c0968fc144b4ce5233c1db94cc6b826c8564f783cb9' = '0.6.2-kit11'
     'bbfe31dd5b0011648feab5cca876c596ccccc445689d0d348091df0600260e55' = '0.6.1-kit11'

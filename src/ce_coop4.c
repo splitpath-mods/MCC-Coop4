@@ -247,10 +247,11 @@ static void c4_log_flush_now(void) {
     }
 }
 static int c4_wcs_cmp(const void *a, const void *b) { return wcscmp(*(const wchar_t *const *)a, *(const wchar_t *const *)b); }
-/* Keeps the newest (C4_LOG_KEEP - 1) coop4-*.jsonl files; names sort by start time. */
-static void c4_prune_logs(const wchar_t *dir) {
+/* Keeps the newest `keep` files matching `mask` (coop4-*.jsonl: C4_LOG_KEEP - 1);
+   names sort by start time. */
+static void c4_prune_files(const wchar_t *dir, const wchar_t *mask, size_t keep) {
     wchar_t pattern[1100]; WIN32_FIND_DATAW fd;
-    if (swprintf(pattern, 1100, L"%ls\\coop4-*.jsonl", dir) < 0) return;
+    if (swprintf(pattern, 1100, L"%ls\\%ls", dir, mask) < 0) return;
     HANDLE h = FindFirstFileW(pattern, &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     enum { MAXN = 2048 };
@@ -270,7 +271,7 @@ static void c4_prune_logs(const wchar_t *dir) {
     if (!names) return;
     qsort(names, count, sizeof *names, c4_wcs_cmp);
     for (size_t i = 0; i < count; i++) {
-        if (i + (C4_LOG_KEEP - 1) < count) {
+        if (i + keep < count) {
             wchar_t file[1400];
             if (swprintf(file, 1400, L"%ls\\%ls", dir, names[i]) > 0) DeleteFileW(file);
         }
@@ -279,6 +280,7 @@ static void c4_prune_logs(const wchar_t *dir) {
     HeapFree(GetProcessHeap(), 0, names);
 }
 #endif
+static wchar_t g_log_dir[1024]; /* set once by c4_open_log; the crash dump goes here too */
 static void c4_open_log(void) {
     wchar_t path[1024], file[1200];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, 900);
@@ -289,8 +291,10 @@ static void c4_open_log(void) {
         if (swprintf(path + len, 1024 - len, L"%ls", parts[i]) < 0) return;
         if (!CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return;
     }
+    wcscpy(g_log_dir, path);
 #ifndef C4_TEST
-    c4_prune_logs(path);
+    c4_prune_files(path, L"coop4-*.jsonl", C4_LOG_KEEP - 1);
+    c4_prune_files(path, L"coop4-crash-*.dmp", 2);
 #endif
     SYSTEMTIME t; GetSystemTime(&t);
     if (swprintf(file, 1200, L"%ls\\coop4-%04u%02u%02uT%02u%02u%02uZ-%lu.jsonl", path, t.wYear, t.wMonth, t.wDay,
@@ -810,7 +814,9 @@ static int c4_fix_host_client_bytes(uint8_t *ctx, int logical) {
     return -2; /* already right */
 }
 
+static void c4_load_hold_release(const char *where);
 static void hk_loadcoop(void *ctx, void *map, int32_t difficulty, uint8_t is_new, uint8_t online) {
+    c4_load_hold_release("load_coop");
     if (g_active) {
         c4_event("{\"event\":\"load_coop_enter\",\"online\":%d,\"is_new\":%d,\"difficulty\":%d,\"count\":%d,\"error\":%d}",
                  online, is_new, difficulty, AT(int16_t, RVA_COUNT), AT(int32_t, RVA_ERROR));
@@ -879,12 +885,32 @@ static int32_t hk_players_count(uint8_t *session) {
 /* g_map_gen (bumped once per level load) is declared with the canary */
 static void c4_edge_load(void);
 static bool c4_span_readable(const void *ptr, size_t n);
+/* 0.7.3 client load hold (C4LoadHoldDequeue): set when the latch flips on a client,
+   released when its own LoadLevelCoop starts. Game thread only. */
+static bool g_load_hold;
+static int32_t g_load_hold_tick = -1;
+static unsigned g_load_hold_blocked;
+static int32_t c4_game_tick(void) {
+    uint8_t *gt = AT(uint8_t *, RVA_GAME_TIME);
+    return gt ? *(int32_t *)(gt + 0xc) : -1;
+}
+static void c4_load_hold_release(const char *where) {
+    if (!g_load_hold) return;
+    g_load_hold = false;
+    c4_event("{\"event\":\"load_hold\",\"state\":\"released\",\"where\":\"%s\",\"latch_tick\":%d,\"blocked\":%u}",
+             where, g_load_hold_tick, g_load_hold_blocked);
+}
 static uint64_t hk_load_reset(void *a, void *b, void *c, void *d) {
     uint8_t before = AT(uint8_t, RVA_LOAD_LATCH);
     uint64_t r = o_load_reset(a, b, c, d);
     if (!before && AT(uint8_t, RVA_LOAD_LATCH)) {
         if (g_active) c4_edge_load();
         InterlockedIncrement(&g_map_gen);
+        int32_t role = AT(int32_t, RVA_ROLE);
+        if (g_active && role > 0 && AT(void *, RVA_SESSION_PTR)) {
+            g_load_hold = true; g_load_hold_tick = c4_game_tick(); g_load_hold_blocked = 0;
+            c4_event("{\"event\":\"load_hold\",\"state\":\"set\",\"role\":%d,\"latch_tick\":%d}", role, g_load_hold_tick);
+        }
     }
     if (g_active && !before && AT(uint8_t, RVA_LOAD_LATCH) && AT(int32_t, RVA_ROLE) >= 0) reset_ready("load_screen");
     return r;
@@ -926,6 +952,7 @@ enum {
     /* return addresses inside the script natives (call + 5) */
     RET_OBJECT_TELEPORT = 0xb19712,   /* object_teleport 0xB196D0 -> 0xC57B9C */
     RET_ADD_EQUIPMENT = 0xb1db91,     /* player_add_equipment 0xB1DB54 -> 0xAD0174 */
+    RET_SPAWN_EQUIPMENT = 0xad4524,   /* player spawn 0xAD4184 -> 0xAD0174, profile = deaths > 0 ? 1 : 0 */
     RET_VOLUME_TEST_OBJECT = 0xb193c2,/* volume_test_object 0xB19384 -> 0xB721CC */
 };
 typedef void (*TeleportFlagFn)(uint64_t, uint64_t, uint64_t);
@@ -952,7 +979,9 @@ static volatile LONG g_stat_follow_teleport, g_stat_follow_suspend, g_stat_follo
 
 #define FN(T, rva) ((T)(void *)(g_ce + (rva)))
 #define NO_HANDLE 0xffffffffu
-static int c4_units(uint32_t units[C4_MAX_UNITS]) { return C4PlayerUnits(AT(uint8_t *, RVA_PLAYER_DATA), units); }
+/* (players) order: units[0] is the scripts' player0 (0.7.2: was slot order, so player0
+   was taken to be the host and no follower hook ever matched with 3+ players) */
+static int c4_units(uint32_t units[C4_MAX_UNITS]) { return C4ScriptPlayerUnits(AT(uint8_t *, RVA_PLAYER_DATA), units); }
 static void c4_follow_log(const char *what, uint32_t unit, int followers) {
     if (InterlockedIncrement(&g_follow_logged) <= 64)
         c4_event("{\"event\":\"script_follow\",\"what\":\"%s\",\"player0_unit\":\"0x%x\",\"followers\":%d}", what, unit, followers);
@@ -1123,9 +1152,44 @@ static void hk_enter_vehicle(uint64_t unit, uint64_t vehicle, const char *seat) 
     for (int i = 0; i < n; i++) if (c4_parent(f[i]) != (uint32_t)vehicle) { c4_board(f[i], (uint32_t)vehicle, seat); done++; }
     if (done) { InterlockedIncrement(&g_stat_follow_board); c4_follow_log("unit_enter_vehicle", (uint32_t)unit, done); }
 }
+/* Respawn loadout (0.7.3, C4RespawnProfile): the last profile with a weapon that the
+   scripts handed out on this level. Written and read only inside the simulation (script
+   native, spawn), so every PC holds the same value at the same tick. */
+static int g_armed_profile = -1;
+static int32_t g_armed_tick;
+static LONG g_armed_gen = -1;
+static volatile LONG g_stat_respawn_armed;
+static const uint8_t *c4_profile(uint64_t index) {
+    uint8_t *scen = AT(uint8_t *, RVA_SCENARIO);
+    if (!scen) return NULL;
+    int32_t count = *(int32_t *)(scen + 0x348);
+    int16_t i = (int16_t)(uint16_t)index;
+    if (i < 0 || i >= count || count > 256) return NULL;
+    uint8_t *base = c4_tag_address(*(int32_t *)(scen + 0x34c));
+    return base ? base + (size_t)i * 0x68 : NULL;
+}
 static void hk_add_equipment(uint64_t unit, uint64_t profile, uint64_t reset) {
     o_add_equipment(unit, profile, reset);
     void *ret = __builtin_return_address(0);
+    if (ret == (void *)(g_ce + RET_SPAWN_EQUIPMENT)) {
+        /* a player (re)spawned with the level's spawn profile; a10's co-op one is empty */
+        const uint8_t *p = c4_profile(profile);
+        if (!p || !C4ProfileEmpty(p)) return;
+        int give = C4RespawnProfile(g_armed_profile, g_armed_tick, g_armed_gen, g_map_gen, c4_game_tick());
+        const uint8_t *g = give >= 0 ? c4_profile((uint64_t)give) : NULL;
+        if (!g || C4ProfileEmpty(g)) return;
+        o_add_equipment(unit, (uint64_t)give, 0);
+        if (InterlockedIncrement(&g_stat_respawn_armed) <= 16)
+            c4_event("{\"event\":\"respawn_armed\",\"unit\":\"0x%x\",\"profile\":%d,\"from\":%d,\"tick\":%d}",
+                     (uint32_t)unit, give, (int)(int16_t)(uint16_t)profile, c4_game_tick());
+        return;
+    }
+    if (ret == (void *)(g_ce + RET_ADD_EQUIPMENT)) {
+        const uint8_t *p = c4_profile(profile);
+        if (p && !C4ProfileEmpty(p)) {
+            g_armed_profile = (int)(int16_t)(uint16_t)profile; g_armed_tick = c4_game_tick(); g_armed_gen = g_map_gen;
+        }
+    }
     if (ret != (void *)(g_ce + RET_ADD_EQUIPMENT)) {
         c4_follow_probe("add_equipment", &g_probe_equip, ret, (uintptr_t)(g_ce + RET_ADD_EQUIPMENT), (uint32_t)unit);
         return;
@@ -1582,6 +1646,18 @@ static uint64_t hk_dequeue(void *out) {
     if (count > 0 && q && c4_span_readable(q, REC_STRIDE)) {
         tick = *(int32_t *)(q + REC_TICK);
         code = *(int32_t *)(q + REC_CODE);
+    }
+    if (g_load_hold) {
+        int32_t now = c4_game_tick();
+        if (!g_active || !AT(void *, RVA_SESSION_PTR)) c4_load_hold_release("session_gone");
+        else if (C4LoadHoldDequeue(true, AT(int32_t, RVA_ROLE), g_load_hold_tick, now)) {
+            /* the old world must not consume the next level's records: leave them queued
+               for the new world's tick 0 (the host ran no old-world tick after the latch) */
+            if (count > 0 && g_load_hold_blocked++ < 4)
+                c4_event("{\"event\":\"load_hold_blocked\",\"tick\":%d,\"rec\":%d,\"code\":%d,\"applyq\":%d,\"applied\":%d}",
+                         now, tick == INT32_MIN ? -1 : tick, code, count, AT(int32_t, RVA_APPLIED));
+            return 0;
+        } else c4_load_hold_release(g_load_hold_tick <= 0 ? "no_old_world" : now < g_load_hold_tick ? "world_restarted" : "not_client");
     }
     uint64_t r = o_dequeue(out);
     if ((r & 0xff) && tick != INT32_MIN) { g_deq_tick = tick; g_have_deq = true; }
@@ -2383,6 +2459,32 @@ static void c4_addr_text(char *out, size_t cap, uintptr_t a) {
     if (m >= 0) snprintf(out, cap, "\"%s+0x%llx\"", g_modules[m].name, (unsigned long long)(a - g_modules[m].base));
     else snprintf(out, cap, "\"0x%llx\"", (unsigned long long)a);
 }
+/* 0.7.3: one minidump per process for the first access violation inside halo1.dll
+   (the 2026-12-14 teardown crash at halo1+0x189953 cannot be pinned from the stack
+   scan alone). Written next to the logs as coop4-crash-<UTC>-<pid>.dmp; the newest
+   three are kept. It holds process memory, so Collect-Logs never packs it: it is
+   only shared by hand. dbghelp is loaded from System32 by the worker thread at start. */
+typedef BOOL (WINAPI *C4MiniDumpFn)(HANDLE, DWORD, HANDLE, int, void *, void *, void *);
+typedef struct { DWORD thread; EXCEPTION_POINTERS *ep; BOOL client; } C4DumpException; /* MINIDUMP_EXCEPTION_INFORMATION */
+static C4MiniDumpFn g_minidump;
+static volatile LONG g_dumped;
+static void c4_crash_dump(EXCEPTION_POINTERS *ep) {
+    if (!g_minidump || !g_log_dir[0] || ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return;
+    if (c4_module_of((uintptr_t)ep->ContextRecord->Rip) != 1) return; /* halo1 only */
+    if (InterlockedExchange(&g_dumped, 1)) return;
+    wchar_t file[1200]; SYSTEMTIME t; GetSystemTime(&t);
+    if (swprintf(file, 1200, L"%ls\\coop4-crash-%04u%02u%02uT%02u%02u%02uZ-%lu.dmp", g_log_dir, t.wYear, t.wMonth, t.wDay,
+                 t.wHour, t.wMinute, t.wSecond, GetCurrentProcessId()) < 0) return;
+    HANDLE f = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    C4DumpException info = {GetCurrentThreadId(), ep, FALSE};
+    /* IndirectlyReferencedMemory 0x40 | UnloadedModules 0x20 | ThreadInfo 0x1000 */
+    BOOL ok = g_minidump(GetCurrentProcess(), GetCurrentProcessId(), f, 0x40 | 0x20 | 0x1000, &info, NULL, NULL);
+    DWORD size = GetFileSize(f, NULL);
+    CloseHandle(f);
+    c4_event("{\"event\":\"crash_dump\",\"ok\":%s,\"bytes\":%lu}", ok ? "true" : "false", (unsigned long)size);
+    c4_log_flush_now();
+}
 #define C4_EXCEPTION_LOG_MAX 16
 static volatile LONG g_exceptions;
 /* First-chance handler: it only records and always lets the exception continue to
@@ -2428,6 +2530,7 @@ static LONG CALLBACK c4_on_exception(EXCEPTION_POINTERS *ep) {
              (unsigned long long)c->Rsi, (unsigned long long)c->Rdi, (unsigned long long)c->R8, (unsigned long long)c->R9,
              g_ce && AT(void *, RVA_SESSION_PTR) ? "true" : "false");
     c4_log_flush_now();
+    c4_crash_dump(ep);
     SetLastError(keep);
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -2513,6 +2616,12 @@ static DWORD WINAPI c4_worker(void *unused) {
         c4_set_module(2, (uintptr_t)GetModuleHandleW(NULL));
     }
     AddVectoredExceptionHandler(1, c4_on_exception);
+#ifndef C4_TEST
+    {
+        HMODULE dbghelp = LoadLibraryExW(L"dbghelp.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (dbghelp) g_minidump = (C4MiniDumpFn)(void *)GetProcAddress(dbghelp, "MiniDumpWriteDump");
+    }
+#endif
     c4_system_info();
     char exe_sha[65];
     if (!module_sha(NULL, exe_sha) || !mcc_ce_allowed(exe_sha)) { c4_event("{\"event\":\"refused\",\"reason\":\"unsupported_mcc_executable\",\"hint\":\"run Install-MccCoop4.ps1 -Action Status; an MCC update or a Steam file check replaces the patched executable\"}"); c4_log_flush_now(); return 0; }

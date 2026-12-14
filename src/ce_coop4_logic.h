@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define C4_VERSION "0.7.1-beta.1"
+#define C4_VERSION "0.7.3-beta.1"
 #define C4_PROTOCOL_VERSION 1
 /* Offline-tested transport experiment. Default builds retain the Kit10 wire. */
 #ifndef C4_K11_TRANSPORT
@@ -78,15 +78,23 @@ bool C4RingGet(const C4ExtEntry *ring, int32_t tick, uint8_t act[C4_MAX_PLAYERS 
 uint32_t C4MetadataMask(int self);
 
 /* ---------- campaign scripts for players the scripts can't name (0.5.0) ----------
-   The level scripts reach players only as player0/player1 = (list_get (players) 0/1),
-   where (players) lists every player with a unit in player-table order. Everyone past
-   the second is a "follower" of player0. */
+   The level scripts reach players only as player0/player1 = (list_get (players) 0/1).
+   (players) walks the player table in slot order, but the engine's list_add (0xBFC144)
+   PREPENDS, so the list comes out REVERSED: player0 is the highest occupied slot, i.e.
+   the last player to join, and the host (slot 0) is player0 only when alone. Live a10
+   run 2026-12-14 (3 players): x10 suspended player0+player1 at tick 1 (host + slot 1,
+   slot 1 first), player 3 spawned at tick 2 and became player0, so the cutscene's
+   unsuspend reached slot 2 and the host stayed suspended (looks, cannot move). Everyone
+   past the second list entry is a "follower" of player0. */
 #define C4_MAX_UNITS 16
 
-/* Units of the players in (players) order, from the raw player data array
-   (header +0x22 element size, +0x2E element count, +0x34 data offset; element
-   +0 salt (0 = free), +0x64 unit). Returns how many. */
+/* Units of the players in player-table SLOT order (slot 0 = host), from the raw player
+   data array (header +0x22 element size, +0x2E element count, +0x34 data offset;
+   element +0 salt (0 = free), +0x64 unit). Returns how many. */
 int C4PlayerUnits(const uint8_t *player_array, uint32_t units[C4_MAX_UNITS]);
+/* The same units in (players) order as the scripts see it: slot order reversed, so
+   units[0] is the scripts' player0 and units[1] their player1. Returns how many. */
+int C4ScriptPlayerUnits(const uint8_t *player_array, uint32_t units[C4_MAX_UNITS]);
 /* Player slots as they are, NOT compacted (0.6.1, Dev commands: a command names a
    slot, and a dead player must not shift everyone behind it). Count is 0 unless the
    header is the engine's own (element size 0xC20, which 0xAD2FBC hard-codes). */
@@ -100,6 +108,29 @@ int C4Followers(const uint32_t *units, int count, uint32_t unit, uint32_t out[C4
    ("P-riderLF" -> "p-rider") or after the first '-' ("W-driver" -> "w-"). The
    engine's seat search (0xB065E0) is strstr over lower-cased seat labels. */
 void C4FollowerSeat(const char *seat, char *out, unsigned size);
+
+/* Starting profiles (scenario +0x348 count, +0x34C tag pointer, 0x68-byte records:
+   +0x34 primary weapon tag id, +0x48 secondary weapon tag id, +0x50 four grenade
+   counts; what 0xAD0174 reads). true = the profile gives no weapon and no grenade.
+   a10's co-op respawn profile (index 1, "a10_coop_profile") is empty: a player who
+   dies on a10 comes back unarmed even after the armory (2026-12-14 report). */
+bool C4ProfileEmpty(const uint8_t *profile);
+/* Respawn loadout (0.7.3). A spawn (0xAD4184 -> 0xAD0174) applied an empty profile;
+   the scripts last gave a profile with a weapon at game tick armed_tick of this
+   level (armed_profile, -1 = none). Returns the profile to add, or -1: none recorded,
+   another level, or the world was reverted to before the scripts armed the players. */
+int C4RespawnProfile(int armed_profile, int32_t armed_tick, long armed_gen, long gen, int32_t tick);
+
+/* Client hold across a level load (0.7.3; 2026-12-14 live run). When the host ends a
+   level, the client's load latch flips at once, but its own load (LoadLevelCoop) can
+   start much later: on one PC about 22 s later, right after the host's first record of
+   the NEW level arrived. The old world's input stage dequeued that record (tick 19728
+   of a10 instead of tick 0 of a30), so the new level ran one record late and stopped
+   for good at its first checkpoint barrier (code 5): "stuck in the cutscene".
+   true = do not dequeue now: a client (logical > 0) whose latch flipped at old-world
+   tick latch_tick (> 0) and whose world is still at or past that tick, before its own
+   LoadLevelCoop ran. A world that restarted (tick < latch_tick) is never held. */
+bool C4LoadHoldDequeue(bool hold, int logical, int32_t latch_tick, int32_t tick);
 
 /* Script syntax (scenario script data, 0x14-byte nodes: +0 salt, +2 function or
    script index, +4 type, +6 flags (1 primitive, 2 script call, 4 variable),

@@ -12,7 +12,7 @@ You need:
 
 - **4 PCs** that can run Halo 2 in MCC. Label them **A (host)**, **B**, **C**, **D**.
   Keep those labels for every run, log bundle and note.
-- **The same release ZIP on every PC** (same file name and same SHA-256). The current package is `MCC-Coop4-0.8.0-beta.1` (Halo 2 component `0.1.0-dev`). Mixing builds is not supported and there is no automatic peer build check yet.
+- **The same release ZIP on every PC** (same file name and same SHA-256). The current package is `MCC-Coop4-0.8.2-beta.1` (Halo 2 component `0.1.0-dev`). Mixing builds is not supported and there is no automatic peer build check yet.
 - Steam MCC **1.3528.0.0** with Halo 2 installed (and Halo: CE installed too, because `Install-Both.cmd` installs both games). **Halo 2: Anniversary is not used** - this mod targets the classic Halo 2 campaign (`halo2.dll`).
 - About **2 hours** for the first pass (setup plus three runs). Runs can be split
   over days; keep the labels consistent.
@@ -63,7 +63,7 @@ Do this on **A, B, C and D**, one PC at a time.
    - it says the Halo 2 mode was set to `observe` (only if no mode file existed).
 5. Run **`Status.cmd`** again. Expected: **`ready: true`**, exe `ce+h2`,
    careerdb `ce+h2`, `Halo1=4 Halo2=4`, `halo1 ce`, `halo2 stock`,
-   `wtsapi32` current (CE Co-op 4 `0.7.1-beta.1`), `h2_coop4` current,
+   `wtsapi32` current (CE Co-op 4 `0.7.3-beta.1`), `h2_coop4` current,
    no AlphaRing or foreign-mod conflict, and `H2: ready (mode observe)`.
 6. Set the mode for the run:
    - Run 1: `observe` is the default. If needed, double-click

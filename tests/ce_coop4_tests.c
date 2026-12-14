@@ -96,6 +96,32 @@ static void test_followers(void) {
     CHECK(C4Followers(units, 2, 0xA0001, f) == 0); /* two players: nothing to follow */
     CHECK(C4Followers(units, 4, 0xffffffffu, f) == 0);
 }
+static void test_respawn_and_load_hold(void) {
+    /* starting profiles, values as dumped from a10.map / a30.map */
+    uint8_t empty[0x68], pistol[0x68];
+    memset(empty, 0, sizeof empty); memset(empty + 0x34, 0xff, 4); memset(empty + 0x48, 0xff, 4);
+    memcpy(pistol, empty, sizeof pistol); memset(pistol + 0x34, 0x12, 4);
+    CHECK(C4ProfileEmpty(empty));
+    CHECK(!C4ProfileEmpty(pistol));
+    uint8_t frags[0x68]; memcpy(frags, empty, sizeof frags); frags[0x50] = 2;
+    CHECK(!C4ProfileEmpty(frags));
+    CHECK(!C4ProfileEmpty(NULL));
+    /* a10: bridge0_profile (3) given at tick 4000 of level gen 0 */
+    CHECK(C4RespawnProfile(3, 4000, 0, 0, 5200) == 3);
+    CHECK(C4RespawnProfile(3, 4000, 0, 0, 4000) == 3);
+    CHECK(C4RespawnProfile(3, 4000, 0, 0, 3999) == -1); /* reverted to before the armory */
+    CHECK(C4RespawnProfile(3, 4000, 0, 1, 5200) == -1); /* next level */
+    CHECK(C4RespawnProfile(-1, 0, 0, 0, 5200) == -1);   /* never armed */
+    /* 2026-12-14: latch at a10 tick 19728; the bad dequeue came at the same tick */
+    CHECK(C4LoadHoldDequeue(true, 2, 19728, 19728));
+    CHECK(C4LoadHoldDequeue(true, 1, 19728, 19730));
+    CHECK(!C4LoadHoldDequeue(true, 2, 19728, 0));   /* the new world's tick 0 */
+    CHECK(!C4LoadHoldDequeue(true, 0, 19728, 19728)); /* the host never holds */
+    CHECK(!C4LoadHoldDequeue(false, 2, 19728, 19728));
+    CHECK(!C4LoadHoldDequeue(true, 2, 0, 5));        /* no old world (first load) */
+    CHECK(!C4LoadHoldDequeue(true, -1, 19728, 19728)); /* offline */
+}
+
 static void test_player_units(void) {
     static uint8_t arr[0x38 + 5 * 0x70];
     memset(arr, 0, sizeof arr);
@@ -111,6 +137,16 @@ static void test_player_units(void) {
     /* slot 1 has no unit (dead/waiting), slot 2 is free: (players) = slots 0, 3, 4 */
     CHECK(C4PlayerUnits(arr, out) == 3 && out[0] == 0x10001 && out[1] == 0x40004 && out[2] == 0x50005);
     CHECK(C4PlayerUnits(NULL, out) == 0);
+    /* the scripts' (players) is reversed (list_add prepends): player0 = slot 4,
+       player1 = slot 3, and the host (slot 0) is the follower */
+    CHECK(C4ScriptPlayerUnits(arr, out) == 3 && out[0] == 0x50005 && out[1] == 0x40004 && out[2] == 0x10001);
+    uint32_t f[C4_MAX_UNITS];
+    CHECK(C4Followers(out, 3, 0x50005, f) == 1 && f[0] == 0x10001);
+    CHECK(C4Followers(out, 3, 0x10001, f) == 0);
+    CHECK(C4ScriptPlayerUnits(NULL, out) == 0);
+    /* only the first two slots: slot 1 has no unit, so the host alone is player0 */
+    count = 2; memcpy(arr + 0x2e, &count, 2);
+    CHECK(C4ScriptPlayerUnits(arr, out) == 1 && out[0] == 0x10001);
 }
 static uint32_t rd32le(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 /* garbage syntax must not crash or loop */
@@ -1097,7 +1133,7 @@ static void test_dev_commands(void) {
 
 int main(int argc, char **argv) {
     test_conversion(); test_acks(); test_seq(); test_ring(); test_mask();
-    test_follower_seat(); test_followers(); test_player_units(); test_lethal_garbage();
+    test_follower_seat(); test_followers(); test_player_units(); test_respawn_and_load_hold(); test_lethal_garbage();
     test_auth_snapshot(); test_menu_state(); test_menu_refusals(); test_menu_input();
     test_k11_codes(); test_k11_frames(); test_k11_block(); test_k11_apply(); test_k11_framing_model();
     test_dev_commands();

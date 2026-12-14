@@ -14,6 +14,54 @@ and in this file. Halo 2 is experimental.
 
 ### Build, CI and docs
 
+## 0.8.2-beta.1 — 2026-12-15
+
+**Package:** 0.8.2-beta.1 (beta) · **CE:** 0.7.3-beta.1 (beta) · **H2:** 0.1.0-dev (experimental)
+
+### Halo: CE
+
+- Fixed: at a level change one player could be left on the first frame of the
+  next level's opening cutscene for good (their input still worked, the picture
+  never moved, and reloading the checkpoint did not help), or end up one tick
+  out of step and stop at a later checkpoint. If that player's PC started
+  loading the next level late, its finished level could consume the next
+  level's first input record. A client now leaves the input queue alone from the
+  moment the level ends until its own load of the next level starts. The host
+  ran no extra tick there either.
+- Changed: on The Pillar of Autumn a player who dies after the pistols are
+  handed out now respawns with the same pistol. The level's own co-op respawn
+  loadout is empty (stock Halo CE brings respawning players back unarmed on
+  this level only). A revert to before the armory restores stock behaviour.
+- Added: the first crash inside the Halo CE engine writes one minidump next to
+  the logs (`coop4-crash-*.dmp`, newest three kept). It is for the crash some
+  players hit when leaving or restarting a game (`halo1+0x189953`), which the
+  log alone cannot pin. The dump holds game memory, so `Collect-Logs` never
+  includes it: share it by hand only if asked.
+
+### Installer and packaging
+
+- The 0.7.2-beta.1 runtime is recognised as an older build and upgraded in place.
+
+## 0.8.1-beta.1 — 2026-12-15
+
+**Package:** 0.8.1-beta.1 (beta) · **CE:** 0.7.2-beta.1 (beta) · **H2:** 0.1.0-dev (experimental)
+
+### Halo: CE
+
+- Fixed: with 3 or 4 players the host could be left frozen at the start of
+  The Pillar of Autumn (able to look around but not move, even after a
+  checkpoint). The level scripts' `(players)` list is the player table in
+  reverse (the engine's list add prepends), so `player0` is the last player to
+  join, not the host. The mod assumed the opposite, so its "do the same to the
+  extra players" hooks never ran, and the cutscene's unsuspend reached player 3
+  instead of the host. The mod now reads players in the scripts' order, which
+  also makes the extra-player handling for teleports, suspends, vehicle seats
+  and starting equipment work as designed on every level.
+
+### Installer and packaging
+
+- The 0.7.1-beta.1 runtime is recognised as an older build and upgraded in place.
+
 ## 0.8.0-beta.1 — 2026-12-11
 
 **Package:** 0.8.0-beta.1 (beta) · **CE:** 0.7.1-beta.1 (beta) · **H2:** 0.1.0-dev (experimental)
