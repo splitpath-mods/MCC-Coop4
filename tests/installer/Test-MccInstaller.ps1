@@ -313,8 +313,8 @@ function Write-CombinedReceipt($r, [string[]]$Games) {
     $wtsSha = if (Test-Path -LiteralPath $r.wts) { Get-FileSha $r.wts } else { '' }
     $h2dllSha = if (Test-Path -LiteralPath $r.h2dll) { Get-FileSha $r.h2dll } else { '' }
     [ordered]@{
-        schema = 'mcc-coop4-install/1'; installerVersion = '0.8.0-beta.1'; installedAtUtc = '2026-12-01T00:00:00Z'
-        games = @($Games); version = '0.8.0-beta.1'
+        schema = 'mcc-coop4-install/1'; installerVersion = '0.8.2-beta.1'; installedAtUtc = '2026-12-01T00:00:00Z'
+        games = @($Games); version = '0.8.2-beta.1'
         files = [ordered]@{
             mcc = [ordered]@{ beforeSha256 = (Get-FileSha $r.exe); afterSha256 = (Get-FileSha $r.exe) }
             careerdb = [ordered]@{ beforeSha256 = (Get-FileSha $r.xml); afterSha256 = (Get-FileSha $r.xml) }
@@ -394,7 +394,7 @@ Section 'stock: Status, Install Both, idempotence, Uninstall, second Uninstall'
 $r = New-BaseRoot 'detail-stock' 'stock' 'stock'
 $s = Get-Status $r.root $r.state
 Check-Eq $s.mccFound $true 'status mccFound'
-Check-Eq $s.version '0.8.0-beta.1' 'status version'
+Check-Eq $s.version '0.8.2-beta.1' 'status version'
 Check-Eq $s.exeState 'stock' 'status exe stock'
 Check-Eq $s.careerdbState 'stock' 'status careerdb stock'
 Check-Eq $s.ce.installed $false 'status CE not installed'
@@ -911,7 +911,7 @@ New-Item -ItemType Directory -Force -Path $ceLogs, $h2Logs, $outDir | Out-Null
 $user = $env:USERNAME; $computer = $env:COMPUTERNAME
 $ceLog = Join-Path $ceLogs 'coop4-20261210-120000Z-100.jsonl'
 @(
-    '{"log_seq":1,"log_ms":1,"event":"coop4_start","version":"0.7.1-beta.1"}',
+    '{"log_seq":1,"log_ms":1,"event":"coop4_start","version":"0.7.3-beta.1"}',
     ('{"log_seq":2,"log_ms":2,"event":"system_info","user":"' + $user + '","pc":"' + $computer + '"}'),
     '{"log_seq":3,"log_ms":3,"event":"canary","hash":"abc"}',
     '{"log_seq":4,"log_ms":4,"event":"process_exit"}'

@@ -56,7 +56,7 @@ Tested so far by the author's group on 4 PCs, Halo CE campaign:
 
 ## Install
 
-1. Download the latest `MCC-Coop4-<version>.zip` from [Releases](../../releases) and extract it anywhere. (The first combined release, 0.8.0-beta.1, will be published after a play test; until then, [build it from source](#building-from-source) or take the ZIP from a passing [build run](../../actions/workflows/build.yml).)
+1. Download the latest `MCC-Coop4-<version>.zip` from [Releases](../../releases) and extract it anywhere. (The first published release (currently 0.8.2-beta.1) will follow after a play test; until then, [build it from source](#building-from-source) or take the ZIP from a passing [build run](../../actions/workflows/build.yml).)
 2. Close MCC completely.
 3. Double-click **`Install.cmd`** for Halo CE only, or **`Install-Both.cmd`** for CE plus experimental Halo 2.
    - They find MCC through Steam. If they can't, run in PowerShell:

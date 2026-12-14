@@ -86,6 +86,30 @@ int C4PlayerUnits(const uint8_t *array, uint32_t units[C4_MAX_UNITS]) {
     return n;
 }
 
+int C4ScriptPlayerUnits(const uint8_t *array, uint32_t units[C4_MAX_UNITS]) {
+    int n = C4PlayerUnits(array, units);
+    for (int i = 0, j = n - 1; i < j; i++, j--) { uint32_t t = units[i]; units[i] = units[j]; units[j] = t; }
+    return n;
+}
+
+bool C4ProfileEmpty(const uint8_t *profile) {
+    if (!profile) return false;
+    uint32_t primary, secondary;
+    memcpy(&primary, profile + 0x34, 4); memcpy(&secondary, profile + 0x48, 4);
+    if (primary != 0xffffffffu || secondary != 0xffffffffu) return false;
+    for (int i = 0; i < 4; i++) if (profile[0x50 + i]) return false;
+    return true;
+}
+
+int C4RespawnProfile(int armed_profile, int32_t armed_tick, long armed_gen, long gen, int32_t tick) {
+    if (armed_profile < 0 || armed_gen != gen || tick < armed_tick) return -1;
+    return armed_profile;
+}
+
+bool C4LoadHoldDequeue(bool hold, int logical, int32_t latch_tick, int32_t tick) {
+    return hold && logical > 0 && latch_tick > 0 && tick >= latch_tick;
+}
+
 int C4PlayerSlotCount(const uint8_t *array) {
     if (!array) return 0;
     int16_t count = (int16_t)rd16(array + 0x2e);

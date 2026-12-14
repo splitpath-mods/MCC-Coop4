@@ -187,6 +187,7 @@ static void test_host(void) {
     CHECK(!g_meta_pending[3]);
 }
 
+static uint64_t fake_load_reset(void *a, void *b, void *c, void *d) { (void)a; (void)b; (void)c; (void)d; AT(uint8_t, RVA_LOAD_LATCH) = 1; return 0; }
 static void test_client(void) {
     /* channel 0 = me (logical 2), channel 1 = host (logical 0) */
     const int logical[4] = {2, 0, 1, 3};
@@ -215,6 +216,37 @@ static void test_client(void) {
     memset(actions, 0, sizeof actions); m = 3;
     hk_inject(&actions[0][0], &m);
     CHECK(m == 3 && actions[2][0] == 0);
+
+    /* 0.7.3 load hold (2026-12-14): the latch flips at old-world tick 19728; the next
+       level's first record must stay queued until this client's own LoadLevelCoop */
+    static uint8_t hold_time[0x10];
+    ResetFn saved_reset = o_load_reset; o_load_reset = fake_load_reset;
+    AT(uint8_t *, RVA_GAME_TIME) = hold_time; *(int32_t *)(hold_time + 0xc) = 19728;
+    AT(uint8_t, RVA_LOAD_LATCH) = 0;
+    hk_load_reset(NULL, NULL, NULL, NULL);
+    CHECK(g_load_hold && g_load_hold_tick == 19728);
+    *(int32_t *)(q + REC_TICK) = 20398; AT(int32_t, RVA_APPLYQ_COUNT) = 1;
+    g_have_deq = false;
+    CHECK(hk_dequeue(out) == 0 && !g_have_deq);      /* old world: held */
+    *(int32_t *)(hold_time + 0xc) = 19729;
+    CHECK(hk_dequeue(out) == 0 && g_load_hold_blocked == 2);
+    hk_loadcoop(NULL, NULL, 0, 0, 1);                /* own load starts: released */
+    CHECK(!g_load_hold);
+    *(int32_t *)(hold_time + 0xc) = 0;
+    CHECK(hk_dequeue(out) == 1 && g_have_deq && g_deq_tick == 20398);
+    /* a world that restarted (tick below the latch) is never held */
+    AT(uint8_t, RVA_LOAD_LATCH) = 0; *(int32_t *)(hold_time + 0xc) = 500;
+    hk_load_reset(NULL, NULL, NULL, NULL);
+    CHECK(g_load_hold);
+    *(int32_t *)(hold_time + 0xc) = 0;
+    CHECK(hk_dequeue(out) == 1 && !g_load_hold);
+    /* the host never holds */
+    AT(int32_t, RVA_ROLE) = 0; AT(uint8_t, RVA_LOAD_LATCH) = 0; *(int32_t *)(hold_time + 0xc) = 900;
+    hk_load_reset(NULL, NULL, NULL, NULL);
+    CHECK(!g_load_hold);
+    AT(int32_t, RVA_ROLE) = 2; AT(uint8_t, RVA_LOAD_LATCH) = 0;
+    AT(uint8_t *, RVA_GAME_TIME) = NULL; AT(int32_t, RVA_APPLYQ_COUNT) = 0;
+    o_load_reset = saved_reset; g_have_deq = false;
 }
 
 
@@ -223,7 +255,6 @@ static int32_t fake_count(uint8_t *session) { return *(int32_t *)(session + 0x12
 static uint8_t g_count_session[0x200];
 static int32_t g_count_seen_inside;
 static void fake_mm_start(void *a, void *b, void *c, void *d) { (void)a; (void)b; (void)c; (void)d; g_count_seen_inside = hk_players_count(g_count_session); }
-static uint64_t fake_load_reset(void *a, void *b, void *c, void *d) { (void)a; (void)b; (void)c; (void)d; AT(uint8_t, RVA_LOAD_LATCH) = 1; return 0; }
 static char g_fmt_out[600];
 static void fmt(const char *f, ...) { va_list ap; va_start(ap, f); c4_format_safe(g_fmt_out, sizeof g_fmt_out, f, ap); va_end(ap); }
 static int32_t g_v3_seq = 5000;
@@ -967,6 +998,11 @@ static void engine_test(const wchar_t *path) {
         int32_t rel = *(const int32_t *)(g_ce + k_rets[i].ret_rva - 4);
         CHECK(g_ce + k_rets[i].ret_rva + rel == g_ce + k_rets[i].fn_rva);
     }
+    {   /* 0.7.3: the player spawn's equipment call (respawn loadout) */
+        CHECK(g_ce[RET_SPAWN_EQUIPMENT - 5] == 0xE8);
+        int32_t rel = *(const int32_t *)(g_ce + RET_SPAWN_EQUIPMENT - 4);
+        CHECK(g_ce + RET_SPAWN_EQUIPMENT + rel == g_ce + RVA_ADD_EQUIPMENT);
+    }
     static const uint8_t k_pad[5] = {0x48, 0x83, 0xc4, 0x28, 0xc3}; /* add rsp,0x28; ret */
     /* the detour's ret consumes the pushed fake return, so the pad unwinds only the
        0x28 the caller reserved below its own return address */
@@ -987,7 +1023,9 @@ static void engine_test(const wchar_t *path) {
     c4_call_detour((void *)hk_volume_test_object, 0x1234, 0xffffffffull, 0, (uint64_t)(uintptr_t)(g_ce + k_rets[2].ret_rva));
     CHECK(g_last_volume == 0x1234);
     c4_call_detour((void *)hk_teleport_flag, 0xffffffffull, 7, 1, (uint64_t)(uintptr_t)(g_ce + k_rets[0].ret_rva));
+    uint8_t *saved_scen = AT(uint8_t *, RVA_SCENARIO); AT(uint8_t *, RVA_SCENARIO) = NULL; /* (unrelocated file value) */
     c4_call_detour((void *)hk_add_equipment, 0xffffffffull, 0, 0, (uint64_t)(uintptr_t)(g_ce + k_rets[1].ret_rva));
+    AT(uint8_t *, RVA_SCENARIO) = saved_scen;
     for (size_t i = 0; i < 3; i++) write_code(g_ce + k_rets[i].ret_rva - 1, saved[i], 6);
     o_volume_object = saved_volume; o_teleport_flag = saved_teleport; o_add_equipment = saved_equip;
     AT(uint8_t *, RVA_PLAYER_DATA) = saved_players;
@@ -1240,7 +1278,9 @@ static void v5_set_players(int n) {
     uint16_t stride = 0xc20; int16_t count = 4; int32_t off = 0x38;
     memcpy(g_v5_players + 0x22, &stride, 2); memcpy(g_v5_players + 0x2e, &count, 2); memcpy(g_v5_players + 0x34, &off, 4);
     for (int i = 0; i < 4; i++) {
-        uint16_t salt = (uint16_t)(0xE100 + i); uint32_t u = i < n ? v5_unit(i) : 0xffffffffu;
+        /* v5_unit(k) is the scripts' player k: (players) is the slot order REVERSED
+           (list_add prepends), so script player k sits in slot n-1-k (host = slot 0) */
+        uint16_t salt = (uint16_t)(0xE100 + i); uint32_t u = i < n ? v5_unit(n - 1 - i) : 0xffffffffu;
         memcpy(g_v5_players + off + i * 0xc20, &salt, 2); memcpy(g_v5_players + off + i * 0xc20 + 0x64, &u, 4);
     }
     AT(uint8_t *, RVA_PLAYER_DATA) = g_v5_players;
@@ -1323,12 +1363,37 @@ static void test_v5(void) {
     v5_reset();
     hk_enter_vehicle(p0, 0xE0000007u, "W-driver");
     CHECK(v5_count(R_ENTER, p0) == 1 && v5_count(R_MAGIC, 0xE0000007u) == 2 && strcmp(g_v5_seat, "w-") == 0);
+    /* starting profiles shaped like a10's: 0-2 empty (1 = a10_coop_profile), 3-4 pistol */
+    static uint8_t eq_scen[0x400], eq_prof[5 * 0x68], eq_time[0x10];
+    for (int i = 0; i < 5; i++) { memset(eq_prof + i * 0x68 + 0x34, 0xff, 4); memset(eq_prof + i * 0x68 + 0x48, 0xff, 4); }
+    memset(eq_prof + 3 * 0x68 + 0x34, 0x11, 4); memset(eq_prof + 4 * 0x68 + 0x34, 0x11, 4);
+    *(int32_t *)(eq_scen + 0x348) = 5; *(int32_t *)(eq_scen + 0x34c) = 0x1000;
+    AT(uint8_t *, RVA_SCENARIO) = eq_scen; AT(uint8_t *, RVA_GAME_TIME) = eq_time;
+    AT(int64_t, RVA_TAG_BASE) = 0; AT(int64_t, RVA_TAG_MEMORY) = (int64_t)(intptr_t)eq_prof - 0x1000;
+    InterlockedIncrement(&g_map_gen);
+    Call3 call_spawn = (Call3)v5_caller(RET_SPAWN_EQUIPMENT, (void *)hk_add_equipment);
     /* player_add_equipment, only from the script native */
     v5_reset();
+    *(int32_t *)(eq_time + 0xc) = 4000;
     call_equip(p0, 3, 1);
     CHECK(v5_count(R_EQUIP, p0) == 1 && v5_count(R_EQUIP, p2) == 1 && v5_count(R_EQUIP, p3) == 1);
     v5_reset(); hk_add_equipment(p0, 3, 1);
     CHECK(v5_count(R_EQUIP, 0xffffffffu) == 1);
+    /* 0.7.3 respawn: the empty co-op profile is followed by the scripts' armed one */
+    v5_reset(); *(int32_t *)(eq_time + 0xc) = 5000;
+    call_spawn(p1, 1, 1);
+    CHECK(v5_count(R_EQUIP, p1) == 2 && g_v5_log[0][2] == 1 && g_v5_log[1][2] == 3 && g_v5_log[1][3] == 0);
+    v5_reset(); call_spawn(p1, 3, 1);                /* a profile with a weapon: stock */
+    CHECK(v5_count(R_EQUIP, 0xffffffffu) == 1);
+    v5_reset(); *(int32_t *)(eq_time + 0xc) = 3000;  /* reverted to before the armory */
+    call_spawn(p1, 1, 1);
+    CHECK(v5_count(R_EQUIP, 0xffffffffu) == 1);
+    v5_reset(); *(int32_t *)(eq_time + 0xc) = 5000; InterlockedIncrement(&g_map_gen); /* next level */
+    call_spawn(p1, 1, 1);
+    CHECK(v5_count(R_EQUIP, 0xffffffffu) == 1);
+    v5_reset(); call_spawn(p1, 9, 1);                /* index past the table: untouched */
+    CHECK(v5_count(R_EQUIP, 0xffffffffu) == 1);
+    AT(uint8_t *, RVA_SCENARIO) = NULL; AT(uint8_t *, RVA_GAME_TIME) = NULL;
 
     /* 0.5.2: all-player tests keep the stock answer (R3-11: no gather, nobody placed) */
     v5_reset(); g_v5_list_result = 0;

@@ -378,14 +378,14 @@ try {
     $h2Hash = (Get-FileHash -LiteralPath $h2Path -Algorithm SHA256).Hash.ToLowerInvariant()
     @("$hash  wtsapi32.dll", "$h2Hash  h2_coop4.dll") | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ASCII
     [ordered]@{
-        name = 'MCC Co-op 4'; version = '0.8.0-beta.1'
-        components = [ordered]@{ CE = '0.7.1-beta.1'; H2 = '0.1.0-dev' }
+        name = 'MCC Co-op 4'; version = '0.8.2-beta.1'
+        components = [ordered]@{ CE = '0.7.3-beta.1'; H2 = '0.1.0-dev' }
         h2DefaultMode = 'off'
         files = [ordered]@{ 'wtsapi32.dll' = $hash; 'h2_coop4.dll' = $h2Hash }
         zig = $zigVersion
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'build-info.json') -Encoding UTF8
-    "BUILD OK 0.8.0-beta.1 wtsapi32.dll sha256 $hash"
-    "BUILD OK 0.8.0-beta.1 h2_coop4.dll sha256 $h2Hash"
+    "BUILD OK 0.8.2-beta.1 wtsapi32.dll sha256 $hash"
+    "BUILD OK 0.8.2-beta.1 h2_coop4.dll sha256 $h2Hash"
 } finally {
     foreach ($k in $saved.Keys) { Set-Item -Path "Env:$k" -Value $saved[$k] -ErrorAction SilentlyContinue }
     if (-not $saved.ZIG_LOCAL_CACHE_DIR) { Remove-Item Env:ZIG_LOCAL_CACHE_DIR -ErrorAction SilentlyContinue }

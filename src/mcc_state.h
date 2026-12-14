@@ -2,7 +2,7 @@
 #define MCC_STATE_H
 #include <stdbool.h>
 #include <string.h>
-#define MCC_PACKAGE_VERSION "0.8.0-beta.1"
+#define MCC_PACKAGE_VERSION "0.8.2-beta.1"
 static const char *const mcc_exe_hashes[] = {
 "be70d6dcd1a884f10ceb342a7a2dcb35ee0fa43181b66a1d19c3d830e9834691",
 "d1d02adc98e93ec67c6970b7b77b85df927fb0e8a0660aa5dd89d5f885e8c193",
